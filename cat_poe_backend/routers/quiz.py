@@ -1,30 +1,44 @@
-"""Members-only quiz, played in the external quiz app.
+"""Timed quiz, played in the external quiz app.
 
-Flow
-----
-1. The mobile app (signed-in member) calls ``POST /v1/quiz/ticket`` and opens
-   the quiz app with the one-time ticket in the URL fragment.
-2. The quiz app trades the ticket for a quiz session (``POST /v1/quiz/session``).
-   It never sees the member's password, email or API tokens.
-3. Questions are served one at a time. The clock for a question runs from the
+Two ways in
+-----------
+* Catcoin members: the mobile app (signed-in member) calls
+  ``POST /v1/quiz/ticket`` and opens the quiz app with the one-time ticket in
+  the URL fragment; the quiz app trades it for a session
+  (``POST /v1/quiz/session``). It never sees the member's password, email or
+  API tokens.
+* Participants without a Catcoin account (e.g. school students): an admin
+  generates numbered one-time codes (``POST /v1/admin/quiz/codes``), the
+  organiser hands them out, and the quiz app trades a code for a session
+  (``POST /v1/quiz/code-session``). Nothing on this path mentions Catcoin, and
+  no names or contact details are collected.
+
+Flow (both)
+-----------
+1. Questions are served one at a time. The clock for a question runs from the
    moment this server sends it until the answer arrives, so the time used for
    scoring cannot be altered by the browser.
-4. A question can be skipped, and is skipped automatically when its time runs
-   out. Once every question has been seen, the member reviews the unanswered
+2. A question can be skipped, and is skipped automatically when its time runs
+   out. Once every question has been seen, the participant reviews the unanswered
    ones and may reopen any of them (time spent adds up across visits) before
    submitting. Nothing is final until ``POST /v1/quiz/submit``.
-5. Correct answers never leave the server; options are shuffled per attempt.
+3. Correct answers never leave the server; options are shuffled per attempt.
 
-Each member gets one attempt. Scoring lives in ``services/quiz_scoring.py``.
+One attempt per member and per code. Scoring lives in ``services/quiz_scoring.py``.
 """
 
+import csv
 import hashlib
+import hmac
+import io
+import re
 import secrets
 import uuid
 from datetime import datetime, timedelta
-from typing import Optional
+from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
+from fastapi.responses import Response
 from sqlalchemy import case, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -35,6 +49,7 @@ import database
 import models
 import schemas
 from config import settings
+from services.auth_rate_limit import client_ip_from_request, enforce_rate_limit
 from services.quiz_scoring import question_score
 
 router = APIRouter(prefix="/v1", tags=["quiz"])
@@ -45,9 +60,21 @@ WRONG = "WRONG"
 SKIPPED = "SKIPPED"
 TIMED_OUT = "TIMED_OUT"
 
+# Shown only to members, who arrive from the Catcoin app.
 _INVALID_LINK = "This quiz link is no longer valid. Open the quiz again from the Catcoin app."
+# Everything below can reach code holders: never mention Catcoin.
 _ALREADY_TAKEN = "You have already taken the quiz."
 _NOT_AVAILABLE = "The quiz is not available yet. Please try again later."
+_SESSION_ENDED = (
+    "Your quiz session has ended. Open the quiz link or enter your code again to continue."
+)
+_INVALID_CODE = "That code is not valid. Check it and try again."
+_EXPIRED_CODE = "This code has expired. Ask the quiz organiser for a new one."
+_CODE_USED = "This code has already been used to take the quiz."
+
+# No 0/O or 1/I, so codes survive being read aloud or copied by hand.
+_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+_CODE_LENGTH = 8
 
 _rng = secrets.SystemRandom()
 
@@ -59,6 +86,32 @@ def _now() -> datetime:
 
 def _hash(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def _normalize_code(raw: str) -> str:
+    """Uppercase, without spaces or dashes: "abcd-2345" -> "ABCD2345"."""
+    return re.sub(r"[^A-Z0-9]", "", (raw or "").upper())
+
+
+def _hash_code(code: str) -> str:
+    """Keyed hash of a normalized code.
+
+    Codes are short enough to brute-force from a plain hash, so the server key
+    is mixed in. Rotating SECRET_KEY invalidates codes not yet used.
+    """
+    return hmac.new(
+        settings.SECRET_KEY.encode("utf-8"),
+        b"quiz-access-code:" + code.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+
+
+def _new_code() -> str:
+    return "".join(secrets.choice(_CODE_ALPHABET) for _ in range(_CODE_LENGTH))
+
+
+def _format_code(code: str) -> str:
+    return f"{code[:4]}-{code[4:]}"
 
 
 def _question_window() -> timedelta:
@@ -250,15 +303,108 @@ async def _state(db: AsyncSession, attempt: models.QuizAttempt, now: datetime) -
     return state
 
 
-async def _attempt_for_user(
-    db: AsyncSession, user_id: uuid.UUID
+async def _attempt_for(
+    db: AsyncSession,
+    *,
+    user_id: Optional[uuid.UUID] = None,
+    access_code_id: Optional[uuid.UUID] = None,
 ) -> Optional[models.QuizAttempt]:
-    result = await db.execute(
-        select(models.QuizAttempt)
-        .where(models.QuizAttempt.user_id == user_id)
-        .with_for_update()
+    """The attempt owned by a member or by an access code, locked."""
+    if (user_id is None) == (access_code_id is None):
+        raise ValueError("pass exactly one of user_id / access_code_id")
+    owner = (
+        models.QuizAttempt.user_id == user_id
+        if user_id is not None
+        else models.QuizAttempt.access_code_id == access_code_id
     )
+    result = await db.execute(select(models.QuizAttempt).where(owner).with_for_update())
     return result.scalars().first()
+
+
+async def _active_question_count(db: AsyncSession) -> int:
+    count = await db.scalar(
+        select(func.count())
+        .select_from(models.QuizQuestion)
+        .where(models.QuizQuestion.is_active == True)  # noqa: E712
+    )
+    return count or 0
+
+
+async def _open_session(
+    db: AsyncSession,
+    now: datetime,
+    *,
+    user_id: Optional[uuid.UUID] = None,
+    access_code_id: Optional[uuid.UUID] = None,
+    already_taken: str = _ALREADY_TAKEN,
+) -> dict:
+    """Start or resume the owner's attempt and issue a new session token.
+
+    Resuming keeps the same questions and clock; the newest session replaces
+    any earlier one. Commits.
+    """
+    session_token = secrets.token_urlsafe(32)
+    attempt = await _attempt_for(db, user_id=user_id, access_code_id=access_code_id)
+    if attempt is not None:
+        await _settle(db, attempt, now)
+        if attempt.finished_at is not None:
+            await db.commit()
+            raise HTTPException(status_code=409, detail=already_taken)
+        attempt.session_token_hash = _hash(session_token)
+    else:
+        drawn = await db.execute(
+            select(models.QuizQuestion)
+            .where(models.QuizQuestion.is_active == True)  # noqa: E712
+            .order_by(func.random())
+            .limit(settings.QUIZ_QUESTION_COUNT)
+        )
+        questions = drawn.scalars().all()
+        if len(questions) < settings.QUIZ_QUESTION_COUNT:
+            raise HTTPException(status_code=503, detail=_NOT_AVAILABLE)
+
+        attempt = models.QuizAttempt(
+            user_id=user_id,
+            access_code_id=access_code_id,
+            session_token_hash=_hash(session_token),
+            total_questions=len(questions),
+            score=0.0,
+            max_score=sum(q.weight for q in questions),
+            started_at=now,
+        )
+        db.add(attempt)
+        try:
+            await db.flush()
+        except IntegrityError:
+            # Two sessions for the same owner raced; the other one won.
+            await db.rollback()
+            raise HTTPException(
+                status_code=409,
+                detail="The quiz is already open in another window.",
+            )
+        for position, question in enumerate(questions):
+            order = list(range(len(question.options)))
+            _rng.shuffle(order)
+            db.add(
+                models.QuizAttemptQuestion(
+                    attempt_id=attempt.id,
+                    question_id=question.id,
+                    position=position,
+                    option_order=order,
+                    weight=question.weight,
+                    status=PENDING,
+                    time_ms=0,
+                    score=0.0,
+                )
+            )
+
+    await db.commit()
+    return {
+        "session_token": session_token,
+        "total": attempt.total_questions,
+        "started": attempt.deadline_at is not None,
+        "time_limit_seconds": settings.QUIZ_TIME_LIMIT_SECONDS,
+        "full_score_seconds": settings.QUIZ_FULL_SCORE_SECONDS,
+    }
 
 
 async def get_quiz_attempt(
@@ -270,10 +416,7 @@ async def get_quiz_attempt(
     The row is locked for the rest of the request so two answers to the same
     question cannot both be scored.
     """
-    invalid = HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Your quiz session has ended. Open the quiz again from the Catcoin app.",
-    )
+    invalid = HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=_SESSION_ENDED)
     scheme, _, token = (authorization or "").partition(" ")
     if scheme.lower() != "bearer" or not token.strip():
         raise invalid
@@ -305,20 +448,14 @@ async def create_quiz_ticket(
         )
 
     now = _now()
-    attempt = await _attempt_for_user(db, user.id)
+    attempt = await _attempt_for(db, user_id=user.id)
     if attempt is not None:
         await _settle(db, attempt, now)
         if attempt.finished_at is not None:
             await db.commit()
             raise HTTPException(status_code=409, detail=_ALREADY_TAKEN)
-    else:
-        active = await db.scalar(
-            select(func.count())
-            .select_from(models.QuizQuestion)
-            .where(models.QuizQuestion.is_active == True)  # noqa: E712
-        )
-        if (active or 0) < settings.QUIZ_QUESTION_COUNT:
-            raise HTTPException(status_code=503, detail=_NOT_AVAILABLE)
+    elif await _active_question_count(db) < settings.QUIZ_QUESTION_COUNT:
+        raise HTTPException(status_code=503, detail=_NOT_AVAILABLE)
 
     ticket = secrets.token_urlsafe(32)
     db.add(
@@ -340,7 +477,7 @@ async def start_quiz_session(
     body: schemas.QuizSessionRequest,
     db: AsyncSession = Depends(database.get_db),
 ):
-    """Trade a ticket for a quiz session; draws the questions on first use."""
+    """Trade a member's ticket for a quiz session; draws the questions on first use."""
     now = _now()
     result = await db.execute(
         select(models.QuizTicket)
@@ -351,69 +488,46 @@ async def start_quiz_session(
     if ticket is None or ticket.used_at is not None or ticket.expires_at < now:
         raise HTTPException(status_code=401, detail=_INVALID_LINK)
     ticket.used_at = now
+    return await _open_session(db, now, user_id=ticket.user_id)
 
-    session_token = secrets.token_urlsafe(32)
-    attempt = await _attempt_for_user(db, ticket.user_id)
-    if attempt is not None:
-        await _settle(db, attempt, now)
-        if attempt.finished_at is not None:
-            await db.commit()
-            raise HTTPException(status_code=409, detail=_ALREADY_TAKEN)
-        # Resuming: the newest session replaces any earlier one.
-        attempt.session_token_hash = _hash(session_token)
-    else:
-        drawn = await db.execute(
-            select(models.QuizQuestion)
-            .where(models.QuizQuestion.is_active == True)  # noqa: E712
-            .order_by(func.random())
-            .limit(settings.QUIZ_QUESTION_COUNT)
-        )
-        questions = drawn.scalars().all()
-        if len(questions) < settings.QUIZ_QUESTION_COUNT:
-            raise HTTPException(status_code=503, detail=_NOT_AVAILABLE)
 
-        attempt = models.QuizAttempt(
-            user_id=ticket.user_id,
-            session_token_hash=_hash(session_token),
-            total_questions=len(questions),
-            score=0.0,
-            max_score=sum(q.weight for q in questions),
-            started_at=now,
-        )
-        db.add(attempt)
-        try:
-            await db.flush()
-        except IntegrityError:
-            # Two tickets for the same member raced; the other one won.
-            await db.rollback()
-            raise HTTPException(
-                status_code=409,
-                detail="The quiz is already open in another window.",
-            )
-        for position, question in enumerate(questions):
-            order = list(range(len(question.options)))
-            _rng.shuffle(order)
-            db.add(
-                models.QuizAttemptQuestion(
-                    attempt_id=attempt.id,
-                    question_id=question.id,
-                    position=position,
-                    option_order=order,
-                    weight=question.weight,
-                    status=PENDING,
-                    time_ms=0,
-                    score=0.0,
-                )
-            )
+@router.post("/quiz/code-session", response_model=schemas.QuizSessionResponse)
+async def start_quiz_code_session(
+    body: schemas.QuizCodeSessionRequest,
+    request: Request,
+    db: AsyncSession = Depends(database.get_db),
+):
+    """Trade an access code for a quiz session (participants without an account).
 
-    await db.commit()
-    return {
-        "session_token": session_token,
-        "total": attempt.total_questions,
-        "started": attempt.deadline_at is not None,
-        "time_limit_seconds": settings.QUIZ_TIME_LIMIT_SECONDS,
-        "full_score_seconds": settings.QUIZ_FULL_SCORE_SECONDS,
-    }
+    Entering the same code again resumes an unfinished attempt, e.g. after the
+    tab was closed or on another device.
+    """
+    await enforce_rate_limit(
+        f"quiz_code:{client_ip_from_request(request)}",
+        settings.QUIZ_CODE_ATTEMPTS_PER_10_MIN_IP,
+        600,
+    )
+    now = _now()
+    code = _normalize_code(body.code)
+    if len(code) != _CODE_LENGTH:
+        raise HTTPException(status_code=401, detail=_INVALID_CODE)
+    result = await db.execute(
+        select(models.QuizAccessCode)
+        .where(models.QuizAccessCode.code_hash == _hash_code(code))
+        .with_for_update()
+    )
+    access = result.scalars().first()
+    if access is None or access.revoked_at is not None:
+        raise HTTPException(status_code=401, detail=_INVALID_CODE)
+    if access.expires_at < now:
+        # A quiz already under way may still be finished after expiry; one
+        # that was opened but never started may not.
+        attempt = await _attempt_for(db, access_code_id=access.id)
+        if attempt is None or attempt.deadline_at is None:
+            raise HTTPException(status_code=401, detail=_EXPIRED_CODE)
+    return await _open_session(
+        db, now, access_code_id=access.id, already_taken=_CODE_USED
+    )
 
 
 @router.get("/quiz/state", response_model=schemas.QuizStateResponse)
@@ -683,14 +797,175 @@ async def admin_delete_quiz_question(
     return {"deleted": True, "deactivated": False}
 
 
+def _csv_cell(value: str) -> str:
+    """Stop spreadsheet apps from treating a cell as a formula."""
+    return "'" + value if value[:1] in ("=", "+", "-", "@", "\t", "\r") else value
+
+
+@router.post(
+    "/admin/quiz/codes",
+    response_model=schemas.QuizAccessCodesCreated,
+    status_code=status.HTTP_201_CREATED,
+    responses={201: {"content": {"text/csv": {}}}},
+)
+async def admin_create_quiz_codes(
+    body: schemas.QuizAccessCodeCreate,
+    format: Literal["json", "csv"] = "json",
+    admin: models.User = Depends(auth.require_admin),
+    db: AsyncSession = Depends(database.get_db),
+):
+    """Generate numbered one-time codes for a batch (e.g. one class).
+
+    The codes are returned only in this response; keep the list. Asking again
+    for the same batch adds codes numbered after the existing ones.
+    ``?format=csv`` returns ``batch,number,code`` ready to hand to the organiser.
+    """
+    now = _now()
+    last = await db.scalar(
+        select(func.max(models.QuizAccessCode.seq)).where(
+            models.QuizAccessCode.batch == body.batch
+        )
+    )
+    expires_at = now + timedelta(days=body.valid_days)
+
+    codes: dict = {}
+    while len(codes) < body.count:
+        code = _new_code()
+        codes.setdefault(_hash_code(code), code)
+
+    created = []
+    for offset, (code_hash, code) in enumerate(codes.items(), start=1):
+        seq = (last or 0) + offset
+        db.add(
+            models.QuizAccessCode(
+                code_hash=code_hash,
+                batch=body.batch,
+                seq=seq,
+                expires_at=expires_at,
+                created_by=admin.id,
+                created_at=now,
+            )
+        )
+        created.append({"seq": seq, "code": _format_code(code)})
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Codes for this batch were being generated at the same time. Try again.",
+        )
+
+    if format == "csv":
+        out = io.StringIO()
+        writer = csv.writer(out)
+        writer.writerow(["batch", "number", "code"])
+        for item in created:
+            writer.writerow([_csv_cell(body.batch), item["seq"], item["code"]])
+        slug = re.sub(r"[^A-Za-z0-9]+", "-", body.batch).strip("-").lower() or "batch"
+        return Response(
+            content=out.getvalue(),
+            status_code=status.HTTP_201_CREATED,
+            media_type="text/csv; charset=utf-8",
+            headers={
+                "Content-Disposition": f'attachment; filename="quiz-codes-{slug}.csv"',
+                "Cache-Control": "no-store",
+            },
+        )
+    return {"batch": body.batch, "expires_at": expires_at, "codes": created}
+
+
+@router.get("/admin/quiz/codes", response_model=schemas.QuizAccessCodeListResponse)
+async def admin_list_quiz_codes(
+    batch: Optional[str] = None,
+    limit: int = Query(200, ge=1, le=1000),
+    offset: int = Query(0, ge=0),
+    _: models.User = Depends(auth.require_admin),
+    db: AsyncSession = Depends(database.get_db),
+):
+    """Codes and whether each has been used. The codes themselves are not stored."""
+    now = _now()
+    query = (
+        select(models.QuizAccessCode, models.QuizAttempt)
+        .outerjoin(
+            models.QuizAttempt,
+            models.QuizAttempt.access_code_id == models.QuizAccessCode.id,
+        )
+    )
+    counter = select(func.count()).select_from(models.QuizAccessCode)
+    if batch is not None:
+        query = query.where(models.QuizAccessCode.batch == batch)
+        counter = counter.where(models.QuizAccessCode.batch == batch)
+    result = await db.execute(
+        query.order_by(models.QuizAccessCode.batch, models.QuizAccessCode.seq)
+        .limit(limit)
+        .offset(offset)
+    )
+
+    def code_status(access: models.QuizAccessCode, attempt) -> str:
+        if access.revoked_at is not None:
+            return "REVOKED"
+        # Entered but not started yet counts as unused.
+        if attempt is not None and attempt.deadline_at is not None:
+            finished = attempt.finished_at is not None or attempt.deadline_at < now
+            return "FINISHED" if finished else "IN_PROGRESS"
+        if attempt is not None and attempt.finished_at is not None:
+            return "FINISHED"  # submitted without opening a question
+        if access.expires_at < now:
+            return "EXPIRED"
+        return "UNUSED"
+
+    items = [
+        {
+            "id": access.id,
+            "batch": access.batch,
+            "seq": access.seq,
+            "status": code_status(access, attempt),
+            "expires_at": access.expires_at,
+            "created_at": access.created_at,
+        }
+        for access, attempt in result.all()
+    ]
+    return {"total": await db.scalar(counter) or 0, "items": items}
+
+
+@router.delete("/admin/quiz/codes/{code_id}")
+async def admin_revoke_quiz_code(
+    code_id: uuid.UUID,
+    _: models.User = Depends(auth.require_admin),
+    db: AsyncSession = Depends(database.get_db),
+):
+    """Revoke a code: it can no longer start or resume the quiz.
+
+    A result already submitted with it is kept.
+    """
+    access = await db.get(models.QuizAccessCode, code_id)
+    if access is None:
+        raise HTTPException(status_code=404, detail="Code not found")
+    if access.revoked_at is None:
+        access.revoked_at = _now()
+    # End any session in progress for this code.
+    attempt = await _attempt_for(db, access_code_id=access.id)
+    if attempt is not None and attempt.finished_at is None:
+        attempt.session_token_hash = _hash(secrets.token_urlsafe(32))
+    await db.commit()
+    return {"revoked": True}
+
+
 @router.get("/admin/quiz/results", response_model=schemas.QuizAdminResultsResponse)
 async def admin_list_quiz_results(
+    audience: Literal["member", "code"] = "member",
+    batch: Optional[str] = None,
     limit: int = Query(100, ge=1, le=500),
     offset: int = Query(0, ge=0),
     _: models.User = Depends(auth.require_admin),
     db: AsyncSession = Depends(database.get_db),
 ):
-    """Attempts ranked by score, then by least time taken."""
+    """Attempts ranked by score, then by least time taken.
+
+    Members and code holders are ranked separately (``audience``); code
+    results can be narrowed to one ``batch``.
+    """
     now = _now()
     # Close abandoned attempts whose overall time has run out.
     stale = await db.execute(
@@ -712,27 +987,51 @@ async def admin_list_quiz_results(
     answered = func.coalesce(
         func.sum(case((aq.status.in_((CORRECT, WRONG)), 1), else_=0)), 0
     )
+
+    if audience == "member":
+        owner_cols = (models.User.username, models.User.display_name)
+        query = select(models.QuizAttempt, *owner_cols).join(
+            models.User, models.User.id == models.QuizAttempt.user_id
+        )
+        counter = (
+            select(func.count())
+            .select_from(models.QuizAttempt)
+            .where(models.QuizAttempt.user_id != None)  # noqa: E711
+        )
+    else:
+        owner_cols = (models.QuizAccessCode.batch, models.QuizAccessCode.seq)
+        query = select(models.QuizAttempt, *owner_cols).join(
+            models.QuizAccessCode,
+            models.QuizAccessCode.id == models.QuizAttempt.access_code_id,
+        )
+        counter = select(func.count()).select_from(models.QuizAttempt).join(
+            models.QuizAccessCode,
+            models.QuizAccessCode.id == models.QuizAttempt.access_code_id,
+        )
+        if batch is not None:
+            query = query.where(models.QuizAccessCode.batch == batch)
+            counter = counter.where(models.QuizAccessCode.batch == batch)
+
     result = await db.execute(
-        select(
-            models.QuizAttempt,
-            models.User.username,
-            models.User.display_name,
+        query.add_columns(
             total_time.label("total_time_ms"),
             correct.label("correct"),
             answered.label("answered"),
         )
-        .join(models.User, models.User.id == models.QuizAttempt.user_id)
         .outerjoin(aq, aq.attempt_id == models.QuizAttempt.id)
-        .group_by(models.QuizAttempt.id, models.User.username, models.User.display_name)
+        .group_by(models.QuizAttempt.id, *owner_cols)
         .order_by(models.QuizAttempt.score.desc(), total_time.asc(), models.QuizAttempt.id)
         .limit(limit)
         .offset(offset)
     )
-    items = [
-        {
-            "user_id": str(attempt.user_id),
-            "username": username,
-            "display_name": display_name,
+    items = []
+    for attempt, first, second, time_ms, n_correct, n_answered in result.all():
+        item = {
+            "user_id": None,
+            "username": None,
+            "display_name": None,
+            "batch": None,
+            "seq": None,
             "score": round(attempt.score, 3),
             "max_score": round(attempt.max_score, 3),
             "correct": int(n_correct),
@@ -742,7 +1041,9 @@ async def admin_list_quiz_results(
             "started_at": attempt.started_at,
             "finished_at": attempt.finished_at,
         }
-        for attempt, username, display_name, time_ms, n_correct, n_answered in result.all()
-    ]
-    total = await db.scalar(select(func.count()).select_from(models.QuizAttempt))
-    return {"total": total or 0, "items": items}
+        if audience == "member":
+            item.update(user_id=str(attempt.user_id), username=first, display_name=second)
+        else:
+            item.update(batch=first, seq=second)
+        items.append(item)
+    return {"audience": audience, "total": await db.scalar(counter) or 0, "items": items}

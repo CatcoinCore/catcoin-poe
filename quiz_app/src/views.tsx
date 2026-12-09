@@ -23,6 +23,68 @@ const STATUS_LABEL: Record<QuestionStatus, string> = {
   TIMED_OUT: 'Out of time',
 };
 
+export function CodeEntry(props: {
+  notice: string | null;
+  onSubmit: (code: string) => Promise<string | null>;
+}) {
+  const [code, setCode] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!code.trim() || busy) return;
+    setBusy(true);
+    setError(await props.onSubmit(code));
+    setBusy(false);
+  };
+
+  return (
+    <section className="card">
+      <h1>Enter your quiz code</h1>
+      {props.notice && (
+        <p className="notice-inline" role="status">
+          {props.notice}
+        </p>
+      )}
+      <p className="muted">
+        Type the code you were given, for example ABCD-2345. If you were sent a quiz link
+        instead, open that link again.
+      </p>
+      <form onSubmit={(e) => void submit(e)} noValidate>
+        <label htmlFor="quiz-code" className="label">
+          Quiz code
+        </label>
+        <input
+          id="quiz-code"
+          className="code-input"
+          value={code}
+          onChange={(e) => {
+            setCode(e.target.value);
+            setError(null);
+          }}
+          autoComplete="off"
+          autoCapitalize="characters"
+          autoCorrect="off"
+          spellCheck={false}
+          inputMode="text"
+          maxLength={20}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? 'quiz-code-error' : undefined}
+        />
+        {error && (
+          <p id="quiz-code-error" className="field-error" role="alert">
+            {error}
+          </p>
+        )}
+        <button type="submit" className="primary" disabled={busy || !code.trim()}>
+          {busy ? 'Checking…' : 'Continue'}
+        </button>
+      </form>
+    </section>
+  );
+}
+
 export function Intro(props: { rules: Rules | null; busy: boolean; onStart: () => void }) {
   const { rules } = props;
   const total = rules?.total ?? 20;

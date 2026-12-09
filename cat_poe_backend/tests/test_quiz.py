@@ -470,3 +470,232 @@ class TestAdminQuestions:
         top = body["items"][0]
         assert (top["score"], top["correct"], top["answered"], top["total"]) == (2.0, 1, 1, 20)
         assert top["finished_at"] is not None
+
+
+# --- Access codes: participants without a Catcoin account ---
+
+from services import auth_rate_limit  # noqa: E402
+
+
+async def _codes(client, admin, batch="School A 7B", count=3, **extra) -> list:
+    resp = await client.post(
+        "/v1/admin/quiz/codes",
+        headers=_login(admin),
+        json={"batch": batch, "count": count, **extra},
+    )
+    assert resp.status_code == 201, resp.text
+    return resp.json()["codes"]
+
+
+async def _code_session(client, code: str):
+    return await client.post("/v1/quiz/code-session", json={"code": code})
+
+
+def _no_catcoin(resp) -> None:
+    assert "catcoin" not in resp.text.lower(), resp.text
+
+
+class TestAccessCodes:
+    async def test_members_cannot_manage_codes(self, client, test_user):
+        headers = _login(test_user)
+        assert (await client.post("/v1/admin/quiz/codes", headers=headers, json={"batch": "x", "count": 1})).status_code == 403
+        assert (await client.get("/v1/admin/quiz/codes", headers=headers)).status_code == 403
+
+    async def test_codes_are_numbered_readable_and_only_hashed(
+        self, client, db_session, admin_user, clock
+    ):
+        first = await _codes(client, admin_user, count=3)
+        assert [c["seq"] for c in first] == [1, 2, 3]
+        for c in first:
+            assert len(c["code"]) == 9 and c["code"][4] == "-"
+            assert set(c["code"].replace("-", "")) <= set("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
+        more = await _codes(client, admin_user, count=2)
+        assert [c["seq"] for c in more] == [4, 5]
+
+        rows = (await db_session.execute(select(models.QuizAccessCode))).scalars().all()
+        stored = " ".join(f"{r.code_hash} {r.batch}" for r in rows)
+        for c in first + more:
+            assert c["code"].replace("-", "") not in stored
+
+    async def test_csv_download(self, client, admin_user, clock):
+        resp = await client.post(
+            "/v1/admin/quiz/codes?format=csv",
+            headers=_login(admin_user),
+            json={"batch": "=HYPERLINK(1)", "count": 2},
+        )
+        assert resp.status_code == 201
+        assert resp.headers["content-type"].startswith("text/csv")
+        assert "attachment" in resp.headers["content-disposition"]
+        lines = resp.text.strip().splitlines()
+        assert lines[0] == "batch,number,code"
+        assert len(lines) == 3
+        # Never a live formula in a spreadsheet.
+        assert lines[1].startswith("'=HYPERLINK(1)") or lines[1].startswith("\"'=HYPERLINK(1)")
+
+    async def test_full_quiz_with_a_code_never_mentions_catcoin(
+        self, client, admin_user, questions, clock
+    ):
+        code = (await _codes(client, admin_user, count=1))[0]["code"]
+        # Typed loosely: lowercase, spaces instead of the dash.
+        start = await _code_session(client, "  " + code.lower().replace("-", " ") + " ")
+        assert start.status_code == 200, start.text
+        _no_catcoin(start)
+        headers = {"Authorization": f"Bearer {start.json()['session_token']}"}
+
+        state = await client.get("/v1/quiz/state", headers=headers)
+        _no_catcoin(state)
+        q = state.json()["question"]
+        clock.tick(2)
+        answered = await client.post(
+            "/v1/quiz/answer",
+            headers=headers,
+            json={"position": q["position"], "selected_option": q["options"].index("right")},
+        )
+        _no_catcoin(answered)
+        submitted = await client.post("/v1/quiz/submit", headers=headers)
+        _no_catcoin(submitted)
+        assert submitted.json()["result"]["score"] == 2.0
+
+        again = await _code_session(client, code)
+        assert again.status_code == 409
+        _no_catcoin(again)
+
+    async def test_bad_codes_are_refused_with_neutral_messages(
+        self, client, admin_user, questions, clock
+    ):
+        for bad in ("", "ABCD", "ZZZZ-ZZZZ", "ABCD-EFGH-JKLM"):
+            resp = await _code_session(client, bad)
+            assert resp.status_code in (401, 422), bad
+            _no_catcoin(resp)
+        expired = (await _codes(client, admin_user, count=1, valid_days=1))[0]["code"]
+        clock.tick(2 * 86400)
+        resp = await _code_session(client, expired)
+        assert resp.status_code == 401 and "expired" in resp.json()["detail"]
+        _no_catcoin(resp)
+        ended = await client.get("/v1/quiz/state", headers={"Authorization": "Bearer nope"})
+        assert ended.status_code == 401
+        _no_catcoin(ended)
+
+    async def test_same_code_resumes_and_replaces_the_session(
+        self, client, admin_user, questions, clock
+    ):
+        code = (await _codes(client, admin_user, count=1, valid_days=1))[0]["code"]
+        first = {"Authorization": f"Bearer {(await _code_session(client, code)).json()['session_token']}"}
+        q0 = (await client.get("/v1/quiz/state", headers=first)).json()["question"]
+        await client.post("/v1/quiz/answer", headers=first, json={"position": q0["position"], "selected_option": None})
+
+        clock.tick(86400 + 60)
+        resumed = await _code_session(client, code)
+        # The code has expired, but it is the attempt's own deadline (long
+        # passed too) that closes it, so the answer is "already used".
+        assert resumed.status_code == 409
+
+    async def test_resume_within_the_quiz(self, client, admin_user, questions, clock):
+        code = (await _codes(client, admin_user, count=1, valid_days=1))[0]["code"]
+        first = {"Authorization": f"Bearer {(await _code_session(client, code)).json()['session_token']}"}
+        q0 = (await client.get("/v1/quiz/state", headers=first)).json()["question"]
+        clock.tick(5)
+        second_start = await _code_session(client, code)
+        assert second_start.json()["started"] is True
+        second = {"Authorization": f"Bearer {second_start.json()['session_token']}"}
+        resumed = (await client.get("/v1/quiz/state", headers=second)).json()["question"]
+        assert resumed["text"] == q0["text"] and resumed["remaining_ms"] == 25000
+        assert (await client.get("/v1/quiz/state", headers=first)).status_code == 401
+
+    async def test_attempt_started_before_expiry_can_be_resumed_after(
+        self, client, admin_user, questions, clock
+    ):
+        code = (await _codes(client, admin_user, count=1, valid_days=1))[0]["code"]
+        clock.tick(86400 - 10)  # 10 seconds before the code expires
+        first = {"Authorization": f"Bearer {(await _code_session(client, code)).json()['session_token']}"}
+        await client.get("/v1/quiz/state", headers=first)
+        clock.tick(20)  # code expired; the quiz itself is still running
+        resumed = await _code_session(client, code)
+        assert resumed.status_code == 200, resumed.text
+        assert resumed.json()["started"] is True
+
+    async def test_revoked_code_cannot_start_or_continue(
+        self, client, admin_user, questions, clock
+    ):
+        codes = await _codes(client, admin_user, count=2)
+        headers = {"Authorization": f"Bearer {(await _code_session(client, codes[0]['code'])).json()['session_token']}"}
+        listed = (await client.get("/v1/admin/quiz/codes", headers=_login(admin_user))).json()["items"]
+        ids = {i["seq"]: i["id"] for i in listed}
+        for seq in (1, 2):
+            resp = await client.delete(f"/v1/admin/quiz/codes/{ids[seq]}", headers=_login(admin_user))
+            assert resp.json() == {"revoked": True}
+        assert (await client.get("/v1/quiz/state", headers=headers)).status_code == 401
+        assert (await _code_session(client, codes[0]["code"])).status_code == 401
+        assert (await _code_session(client, codes[1]["code"])).status_code == 401
+
+    async def test_code_list_shows_status(self, client, admin_user, questions, clock):
+        codes = await _codes(client, admin_user, count=5, valid_days=1)
+        done = {"Authorization": f"Bearer {(await _code_session(client, codes[0]['code'])).json()['session_token']}"}
+        await client.post("/v1/quiz/submit", headers=done)
+        playing = {"Authorization": f"Bearer {(await _code_session(client, codes[1]['code'])).json()['session_token']}"}
+        await client.get("/v1/quiz/state", headers=playing)  # first question: clock starts
+        await _code_session(client, codes[4]["code"])  # entered, never started
+        listed = (await client.get("/v1/admin/quiz/codes", headers=_login(admin_user))).json()
+        ids = {i["seq"]: i["id"] for i in listed["items"]}
+        await client.delete(f"/v1/admin/quiz/codes/{ids[3]}", headers=_login(admin_user))
+
+        statuses = {i["seq"]: i["status"] for i in (await client.get("/v1/admin/quiz/codes", headers=_login(admin_user))).json()["items"]}
+        assert statuses == {1: "FINISHED", 2: "IN_PROGRESS", 3: "REVOKED", 4: "UNUSED", 5: "UNUSED"}
+        clock.tick(2 * 86400)
+        statuses = {i["seq"]: i["status"] for i in (await client.get("/v1/admin/quiz/codes?batch=School A 7B", headers=_login(admin_user))).json()["items"]}
+        assert statuses == {1: "FINISHED", 2: "FINISHED", 3: "REVOKED", 4: "EXPIRED", 5: "EXPIRED"}
+        # Entered before expiry but never started: cannot be started now.
+        late = await _code_session(client, codes[4]["code"])
+        assert late.status_code == 401 and "expired" in late.json()["detail"]
+
+    async def test_results_are_ranked_separately(
+        self, client, admin_user, test_user, questions, clock
+    ):
+        member = await _start(client, test_user)
+        q = (await _state(client, member))["question"]
+        clock.tick(1)
+        await _answer(client, member, q, "right")
+        await client.post("/v1/quiz/submit", headers=member)
+
+        for batch, seconds in (("School A 7B", 2), ("School B 8C", 1)):
+            code = (await _codes(client, admin_user, batch=batch, count=1))[0]["code"]
+            headers = {"Authorization": f"Bearer {(await _code_session(client, code)).json()['session_token']}"}
+            q = (await _state(client, headers))["question"]
+            clock.tick(seconds)
+            await _answer(client, headers, q, "right")
+            await client.post("/v1/quiz/submit", headers=headers)
+
+        admin = _login(admin_user)
+        members = (await client.get("/v1/admin/quiz/results", headers=admin)).json()
+        assert members["audience"] == "member" and members["total"] == 1
+        assert members["items"][0]["username"] == test_user.username
+        assert members["items"][0]["batch"] is None
+
+        coded = (await client.get("/v1/admin/quiz/results?audience=code", headers=admin)).json()
+        assert coded["total"] == 2
+        assert [(i["batch"], i["seq"]) for i in coded["items"]] == [("School B 8C", 1), ("School A 7B", 1)]
+        assert all(i["user_id"] is None and i["username"] is None for i in coded["items"])
+
+        one = (await client.get("/v1/admin/quiz/results?audience=code&batch=School A 7B", headers=admin)).json()
+        assert one["total"] == 1 and one["items"][0]["batch"] == "School A 7B"
+
+    async def test_an_attempt_has_exactly_one_owner(self, db_session):
+        from sqlalchemy.exc import IntegrityError
+
+        db_session.add(
+            models.QuizAttempt(session_token_hash="x" * 64, total_questions=1)
+        )
+        with pytest.raises(IntegrityError):
+            await db_session.commit()
+        await db_session.rollback()
+
+    async def test_code_entry_is_rate_limited(self, client, monkeypatch, questions):
+        monkeypatch.setenv("DISABLE_AUTH_RATE_LIMIT", "")
+        monkeypatch.setattr(settings, "DISABLE_AUTH_RATE_LIMIT", False)
+        monkeypatch.setattr(settings, "QUIZ_CODE_ATTEMPTS_PER_10_MIN_IP", 3)
+        auth_rate_limit._timestamps.clear()
+        try:
+            codes = [(await _code_session(client, "ZZZZ-ZZZZ")).status_code for _ in range(4)]
+            assert codes == [401, 401, 401, 429]
+        finally:
+            auth_rate_limit._timestamps.clear()

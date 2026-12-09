@@ -1,19 +1,56 @@
-# Catcoin Member Quiz
+# Quiz app
 
-A small React app where registered Catcoin members take a timed quiz. It is
-opened from the mobile app and talks only to the Catcoin backend
-(`cat_poe_backend/routers/quiz.py`).
+A small React app for a timed quiz. It talks only to the quiz endpoints of the
+backend (`cat_poe_backend/routers/quiz.py`). There are two ways in:
 
-## How access works
+| Who | How they get in | What they see |
+| --- | --- | --- |
+| Catcoin members | **Take the quiz** in the Catcoin app opens `https://<quiz host>/#t=<ticket>` | The quiz |
+| People without a Catcoin account (e.g. school students) | An access code from the organiser, typed on the quiz page | The quiz |
 
-1. In the mobile app, a signed-in member taps **Take the quiz**. The app asks the
-   backend for a one-time ticket (`POST /v1/quiz/ticket`) and opens
-   `https://<quiz host>/#t=<ticket>`.
-2. This app reads the ticket from the URL fragment, removes it from the address
-   bar and trades it for a quiz session (`POST /v1/quiz/session`).
-3. Without a valid ticket there is no session and no questions.
+**The quiz site itself never mentions Catcoin.** School students and other
+non-members use it, so keep it that way: no Catcoin name, logo, links, colours
+or rewards on this site, a neutral `VITE_QUIZ_TITLE`, and a host name that is
+not a Catcoin one. Error messages a code holder can see are neutral too (the
+backend tests check this).
+
+## Members
+
+1. A signed-in member taps **Take the quiz** in the Catcoin app. The app asks
+   the backend for a one-time ticket (`POST /v1/quiz/ticket`) and opens the
+   quiz with it in the URL fragment.
+2. This app removes the ticket from the address bar and trades it for a quiz
+   session (`POST /v1/quiz/session`).
 
 The quiz app never sees the member's password, email or API tokens.
+
+## Access codes (no account needed)
+
+1. An admin generates numbered codes for a batch, such as one class:
+
+   ```bash
+   curl -X POST "$API/v1/admin/quiz/codes?format=csv"      -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json"      -d '{"batch": "School A - Class 7B", "count": 35, "valid_days": 14}'      -o class-7b-codes.csv
+   ```
+
+   The CSV has `batch,number,code`. **Codes are shown only in this response;**
+   the backend keeps a keyed hash, not the code. Asking again for the same
+   batch adds codes numbered after the existing ones.
+2. The organiser hands one code to each participant and keeps the list of who
+   got which number. No names or contact details reach the backend, so do not
+   put names in the batch label either.
+3. The participant opens the quiz site, types the code and plays. Typing the
+   same code again resumes an unfinished quiz (e.g. after closing the tab);
+   once submitted, the code is used up.
+4. Results come back by batch and number:
+   `GET /v1/admin/quiz/results?audience=code&batch=School A - Class 7B`.
+
+Other code endpoints: `GET /v1/admin/quiz/codes` lists codes and their status
+(unused, in progress, finished, expired, revoked); `DELETE
+/v1/admin/quiz/codes/{id}` revokes one, ending any quiz in progress with it.
+Code entry is rate-limited per IP (`QUIZ_CODE_ATTEMPTS_PER_10_MIN_IP`).
+
+Members and code holders are ranked separately: `audience=member` (default) or
+`audience=code`.
 
 ## Quiz rules (enforced by the backend)
 
@@ -23,7 +60,7 @@ The quiz app never sees the member's password, email or API tokens.
 - A question can be skipped, and is skipped automatically when its time runs
   out. After the last question the member can reopen any unanswered question
   and answer it before submitting. Time from every visit adds up.
-- One attempt per member. Submitting is final.
+- One attempt per member and per code. Submitting is final.
 
 Time is measured on the server, and correct answers never reach the browser.
 The numbers above are backend settings (`QUIZ_*` in `cat_poe_backend/config.py`).
@@ -45,13 +82,19 @@ QUIZ_CORS_ORIGINS=http://localhost:5173
 ## Deploy
 
 ```bash
-VITE_API_BASE_URL=https://your-backend npm run build
+VITE_API_BASE_URL=/api VITE_QUIZ_TITLE="Science Quiz" npm run build
 ```
 
-Serve `dist/` from any static host over HTTPS, then:
+Serve `dist/` over HTTPS from a host that is not a Catcoin one. Two options for
+reaching the API:
 
-- backend: set `QUIZ_CORS_ORIGINS` to the quiz app's origin;
-- mobile app: build with `--dart-define=QUIZ_URL=https://<quiz host>/`.
+- **Recommended:** have that web server proxy `/api/` to the backend, as above.
+  The browser then only talks to the quiz host, and no CORS setting is needed.
+- Or set `VITE_API_BASE_URL` to the backend's address and add the quiz site's
+  origin to `QUIZ_CORS_ORIGINS` on the backend. Participants' browsers then
+  contact the Catcoin API host directly, which shows up in developer tools.
+
+Then build the mobile app with `--dart-define=QUIZ_URL=https://<quiz host>/`.
 
 ## Question bank (admin API)
 

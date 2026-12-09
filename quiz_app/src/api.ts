@@ -1,4 +1,4 @@
-// Client for the Catcoin backend's quiz endpoints (cat_poe_backend/routers/quiz.py).
+// Client for the quiz endpoints of the backend (cat_poe_backend/routers/quiz.py).
 //
 // The browser never holds anything that decides the score: correct answers stay
 // on the server, and the time used for scoring is measured there too.
@@ -107,8 +107,13 @@ async function request<T>(
 }
 
 export const api = {
+  /** One-time link ticket, from the members' app. */
   startSession: (ticket: string) =>
     request<SessionInfo>('/v1/quiz/session', { method: 'POST', body: { ticket } }),
+
+  /** Access code handed out by the organiser. */
+  startCodeSession: (code: string) =>
+    request<SessionInfo>('/v1/quiz/code-session', { method: 'POST', body: { code } }),
 
   state: (token: string) => request<QuizState>('/v1/quiz/state', { token }),
 

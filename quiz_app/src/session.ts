@@ -1,9 +1,9 @@
-import { api, ApiError } from './api';
+import { api, ApiError, type SessionInfo } from './api';
 
 // sessionStorage: survives a reload of this tab, gone when the tab closes.
-const TOKEN_KEY = 'catcoin_quiz_session';
-const STARTED_KEY = 'catcoin_quiz_started';
-const RULES_KEY = 'catcoin_quiz_rules';
+const TOKEN_KEY = 'quiz_session';
+const STARTED_KEY = 'quiz_started';
+const RULES_KEY = 'quiz_rules';
 
 export interface Rules {
   total: number;
@@ -13,12 +13,12 @@ export interface Rules {
 
 export type Boot =
   | { kind: 'ready'; token: string; started: boolean; rules: Rules | null }
-  | { kind: 'denied'; message: string };
+  // No session: ask for an access code. `notice` explains why, if there is a reason.
+  | { kind: 'needCode'; notice: string | null };
 
-const NO_TICKET =
-  'This quiz is for registered Catcoin members. Open it from the Rewards screen in the Catcoin app.';
+export const CONNECTION_PROBLEM = 'Could not reach the quiz server. Check your connection and try again.';
 
-/** Reads the one-time ticket from `#t=...` and removes it from the address bar. */
+/** Reads a one-time ticket from `#t=...` and removes it from the address bar. */
 function takeTicketFromUrl(): string | null {
   const params = new URLSearchParams(window.location.hash.replace(/^#/, ''));
   const ticket = params.get('t');
@@ -37,38 +37,38 @@ function storedRules(): Rules | null {
   }
 }
 
+function remember(info: SessionInfo): Boot {
+  const rules: Rules = {
+    total: info.total,
+    timeLimitSeconds: info.time_limit_seconds,
+    fullScoreSeconds: info.full_score_seconds,
+  };
+  sessionStorage.setItem(TOKEN_KEY, info.session_token);
+  sessionStorage.setItem(RULES_KEY, JSON.stringify(rules));
+  if (info.started) sessionStorage.setItem(STARTED_KEY, '1');
+  else sessionStorage.removeItem(STARTED_KEY);
+  return { kind: 'ready', token: info.session_token, started: info.started, rules };
+}
+
 async function boot(): Promise<Boot> {
   const ticket = takeTicketFromUrl();
 
   if (ticket) {
     try {
-      const info = await api.startSession(ticket);
-      const rules: Rules = {
-        total: info.total,
-        timeLimitSeconds: info.time_limit_seconds,
-        fullScoreSeconds: info.full_score_seconds,
-      };
-      sessionStorage.setItem(TOKEN_KEY, info.session_token);
-      sessionStorage.setItem(RULES_KEY, JSON.stringify(rules));
-      if (info.started) sessionStorage.setItem(STARTED_KEY, '1');
-      else sessionStorage.removeItem(STARTED_KEY);
-      return { kind: 'ready', token: info.session_token, started: info.started, rules };
+      return remember(await api.startSession(ticket));
     } catch (error) {
-      // A used or expired ticket is fine if this tab already has a session.
+      // A used or expired link is fine if this tab already has a session.
       if (!sessionStorage.getItem(TOKEN_KEY)) {
         return {
-          kind: 'denied',
-          message:
-            error instanceof ApiError
-              ? error.message
-              : 'Could not reach the quiz server. Check your connection and open the quiz again from the Catcoin app.',
+          kind: 'needCode',
+          notice: error instanceof ApiError ? error.message : CONNECTION_PROBLEM,
         };
       }
     }
   }
 
   const token = sessionStorage.getItem(TOKEN_KEY);
-  if (!token) return { kind: 'denied', message: NO_TICKET };
+  if (!token) return { kind: 'needCode', notice: null };
   return {
     kind: 'ready',
     token,
@@ -83,6 +83,11 @@ let bootPromise: Promise<Boot> | null = null;
 export function bootOnce(): Promise<Boot> {
   bootPromise ??= boot();
   return bootPromise;
+}
+
+/** Trades an access code for a session. Throws ApiError with a message to show. */
+export async function enterCode(code: string): Promise<Boot> {
+  return remember(await api.startCodeSession(code));
 }
 
 export function markStarted(): void {

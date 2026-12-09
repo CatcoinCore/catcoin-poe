@@ -1492,7 +1492,7 @@ class ReferralBonusForceAwardRequest(BaseModel):
     note: str = Field(..., min_length=1)
 
 
-# --- Members-only quiz (routers/quiz.py) ---
+# --- Quiz (routers/quiz.py): members via the app, others via access codes ---
 
 
 class QuizTicketResponse(BaseModel):
@@ -1502,6 +1502,10 @@ class QuizTicketResponse(BaseModel):
 
 class QuizSessionRequest(BaseModel):
     ticket: str = Field(..., min_length=16, max_length=128)
+
+
+class QuizCodeSessionRequest(BaseModel):
+    code: str = Field(..., min_length=1, max_length=32)
 
 
 class QuizSessionResponse(BaseModel):
@@ -1674,10 +1678,54 @@ class QuizQuestionListResponse(BaseModel):
     items: List[QuizQuestionAdminResponse]
 
 
+class QuizAccessCodeCreate(BaseModel):
+    # A label such as a school and class. Do not put names of people here.
+    batch: str = Field(..., min_length=1, max_length=80)
+    count: int = Field(..., ge=1, le=1000)
+    valid_days: int = Field(30, ge=1, le=365)
+
+    @field_validator("batch")
+    @classmethod
+    def _strip_batch(cls, v: str) -> str:
+        v = " ".join(v.split())
+        if not v:
+            raise ValueError("Batch cannot be empty.")
+        return v
+
+
+class QuizAccessCodeOut(BaseModel):
+    seq: int
+    code: str
+
+
+class QuizAccessCodesCreated(BaseModel):
+    batch: str
+    expires_at: datetime
+    codes: List[QuizAccessCodeOut]
+
+
+class QuizAccessCodeItem(BaseModel):
+    id: uuid.UUID
+    batch: str
+    seq: int
+    status: str  # UNUSED | IN_PROGRESS | FINISHED | EXPIRED | REVOKED
+    expires_at: datetime
+    created_at: Optional[datetime] = None
+
+
+class QuizAccessCodeListResponse(BaseModel):
+    total: int
+    items: List[QuizAccessCodeItem]
+
+
 class QuizAdminResultItem(BaseModel):
-    user_id: str
-    username: str
+    # Members
+    user_id: Optional[str] = None
+    username: Optional[str] = None
     display_name: Optional[str] = None
+    # Code holders: the organiser maps batch + number back to a person.
+    batch: Optional[str] = None
+    seq: Optional[int] = None
     score: float
     max_score: float
     correct: int
@@ -1689,5 +1737,6 @@ class QuizAdminResultItem(BaseModel):
 
 
 class QuizAdminResultsResponse(BaseModel):
+    audience: str
     total: int
     items: List[QuizAdminResultItem]

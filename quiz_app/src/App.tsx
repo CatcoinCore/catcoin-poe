@@ -1,15 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError, type QuizState } from './api';
-import { bootOnce, clearSession, markStarted, type Rules } from './session';
-import { Intro, QuestionView, ResultView, ReviewView } from './views';
+import {
+  bootOnce,
+  clearSession,
+  CONNECTION_PROBLEM,
+  enterCode,
+  markStarted,
+  type Boot,
+  type Rules,
+} from './session';
+import { CodeEntry, Intro, QuestionView, ResultView, ReviewView } from './views';
 
 type Screen =
   | { kind: 'loading' }
-  | { kind: 'denied'; message: string }
+  | { kind: 'code'; notice: string | null }
   | { kind: 'intro' }
   | { kind: 'quiz'; state: QuizState };
 
-const CONNECTION_PROBLEM = 'Connection problem. Check your internet and try again.';
+export const QUIZ_TITLE = (import.meta.env.VITE_QUIZ_TITLE ?? '').trim() || 'Quiz';
 
 export default function App() {
   const [screen, setScreen] = useState<Screen>({ kind: 'loading' });
@@ -29,7 +37,7 @@ export default function App() {
       if (error instanceof ApiError && error.status === 401) {
         clearSession();
         token.current = null;
-        setScreen({ kind: 'denied', message: error.message });
+        setScreen({ kind: 'code', notice: error.message });
       } else if (error instanceof ApiError && error.status === 409) {
         // The question closed on the server first (usually: time ran out).
         try {
@@ -45,12 +53,10 @@ export default function App() {
     }
   }, []);
 
-  useEffect(() => {
-    let cancelled = false;
-    void bootOnce().then((boot) => {
-      if (cancelled) return;
-      if (boot.kind === 'denied') {
-        setScreen({ kind: 'denied', message: boot.message });
+  const begin = useCallback(
+    (boot: Boot) => {
+      if (boot.kind === 'needCode') {
+        setScreen({ kind: 'code', notice: boot.notice });
         return;
       }
       token.current = boot.token;
@@ -61,11 +67,29 @@ export default function App() {
       } else {
         setScreen({ kind: 'intro' });
       }
+    },
+    [run],
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    void bootOnce().then((boot) => {
+      if (!cancelled) begin(boot);
     });
     return () => {
       cancelled = true;
     };
-  }, [run]);
+  }, [begin]);
+
+  /** Returns an error message to show next to the code field, or null on success. */
+  const submitCode = async (code: string): Promise<string | null> => {
+    try {
+      begin(await enterCode(code));
+      return null;
+    } catch (error) {
+      return error instanceof ApiError ? error.message : CONNECTION_PROBLEM;
+    }
+  };
 
   const start = () => {
     markStarted();
@@ -79,13 +103,8 @@ export default function App() {
         Loading the quiz…
       </p>
     );
-  } else if (screen.kind === 'denied') {
-    body = (
-      <section className="card center">
-        <h1>Quiz not available</h1>
-        <p>{screen.message}</p>
-      </section>
-    );
+  } else if (screen.kind === 'code') {
+    body = <CodeEntry notice={screen.notice} onSubmit={submitCode} />;
   } else if (screen.kind === 'intro') {
     body = <Intro rules={rules} busy={busy} onStart={start} />;
   } else if (screen.state.phase === 'question') {
@@ -114,7 +133,7 @@ export default function App() {
 
   return (
     <main className="shell">
-      <header className="brand">Catcoin Member Quiz</header>
+      <header className="brand">{QUIZ_TITLE}</header>
       {notice && (
         <div className="notice" role="alert">
           <span>{notice}</span>

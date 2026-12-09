@@ -68,7 +68,7 @@ class Settings(BaseSettings):
     ENABLE_IN_PROCESS_UNVERIFIED_USER_CLEANUP: bool = True
     UNVERIFIED_CLEANUP_INTERVAL_SECONDS: int = 3600
 
-    # --- Members-only quiz (routers/quiz.py) ---
+    # --- Quiz (routers/quiz.py): members via the app, others via access codes ---
     QUIZ_QUESTION_COUNT: int = 20
     # Per-question limit; the question is skipped automatically when it runs out.
     QUIZ_TIME_LIMIT_SECONDS: int = 30
@@ -79,6 +79,8 @@ class Settings(BaseSettings):
     # Allowance for network delay before a late answer counts as timed out.
     QUIZ_ANSWER_GRACE_SECONDS: int = 2
     QUIZ_TICKET_TTL_SECONDS: int = 300
+    # Code entries (participants without a Catcoin account) per IP per 10 minutes.
+    QUIZ_CODE_ATTEMPTS_PER_10_MIN_IP: int = 30
     # Comma-separated browser origins of the quiz app allowed to call this API
     # (e.g. "https://quiz.example.com"). Empty disables cross-origin access.
     QUIZ_CORS_ORIGINS: str = ""

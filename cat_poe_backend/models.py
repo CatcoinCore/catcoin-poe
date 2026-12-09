@@ -1,7 +1,7 @@
 import uuid
 import enum
 from datetime import datetime
-from sqlalchemy import Column, String, Boolean, DateTime, ForeignKey, Enum, Integer, Float, Date, Index, UniqueConstraint, BigInteger, text
+from sqlalchemy import Column, String, Boolean, DateTime, ForeignKey, Enum, Integer, Float, Date, Index, UniqueConstraint, BigInteger, text, CheckConstraint
 from sqlalchemy.dialects.postgresql import UUID, JSONB
 from sqlalchemy.orm import relationship
 from database import Base
@@ -599,7 +599,7 @@ class SpecialBonusCode(Base):
     user = relationship("User")
 
 
-# --- Members-only quiz (external quiz app; see routers/quiz.py) ---
+# --- Quiz (external quiz app; see routers/quiz.py) ---
 
 class QuizQuestion(Base):
     """Multiple-choice question with exactly one correct option."""
@@ -627,13 +627,46 @@ class QuizTicket(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
 
 
-class QuizAttempt(Base):
-    """A member's single quiz attempt. Timing and scoring are server-side."""
-    __tablename__ = "quiz_attempts"
+class QuizAccessCode(Base):
+    """One-time code for a participant without a Catcoin account (e.g. a student).
+
+    Codes are handed out in numbered batches; the organiser keeps the list of who
+    got which number, so no names or contact details are stored here. Only a
+    keyed hash of the code is kept, so codes are shown once, when generated.
+    """
+    __tablename__ = "quiz_access_codes"
+    __table_args__ = (
+        UniqueConstraint("batch", "seq", name="uq_quiz_access_code_batch_seq"),
+    )
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    # One attempt per member.
-    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, unique=True)
+    code_hash = Column(String(64), unique=True, nullable=False)
+    batch = Column(String(80), nullable=False, index=True)
+    seq = Column(Integer, nullable=False)  # 1-based number within the batch
+    expires_at = Column(DateTime, nullable=False)
+    revoked_at = Column(DateTime, nullable=True)
+    created_by = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class QuizAttempt(Base):
+    """A single quiz attempt, by a member or by an access-code holder.
+
+    Timing and scoring are server-side.
+    """
+    __tablename__ = "quiz_attempts"
+    __table_args__ = (
+        # Exactly one owner: a member (via the app) or an access code.
+        CheckConstraint(
+            "(user_id IS NULL) <> (access_code_id IS NULL)",
+            name="ck_quiz_attempt_one_owner",
+        ),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    # One attempt per member, and one per access code.
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=True, unique=True)
+    access_code_id = Column(UUID(as_uuid=True), ForeignKey("quiz_access_codes.id", ondelete="CASCADE"), nullable=True, unique=True)
     session_token_hash = Column(String(64), unique=True, nullable=False)
     total_questions = Column(Integer, nullable=False)
     # Position of the question currently on the clock, if any.
