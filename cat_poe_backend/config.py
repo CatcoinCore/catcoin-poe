@@ -68,6 +68,21 @@ class Settings(BaseSettings):
     ENABLE_IN_PROCESS_UNVERIFIED_USER_CLEANUP: bool = True
     UNVERIFIED_CLEANUP_INTERVAL_SECONDS: int = 3600
 
+    # --- Members-only quiz (routers/quiz.py) ---
+    QUIZ_QUESTION_COUNT: int = 20
+    # Per-question limit; the question is skipped automatically when it runs out.
+    QUIZ_TIME_LIMIT_SECONDS: int = 30
+    # A correct answer within this many seconds earns the full question weight...
+    QUIZ_FULL_SCORE_SECONDS: int = 5
+    # ...falling in a straight line to this share of the weight at the time limit.
+    QUIZ_MIN_TIME_FACTOR: float = 0.5
+    # Allowance for network delay before a late answer counts as timed out.
+    QUIZ_ANSWER_GRACE_SECONDS: int = 2
+    QUIZ_TICKET_TTL_SECONDS: int = 300
+    # Comma-separated browser origins of the quiz app allowed to call this API
+    # (e.g. "https://quiz.example.com"). Empty disables cross-origin access.
+    QUIZ_CORS_ORIGINS: str = ""
+
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     @model_validator(mode="after")

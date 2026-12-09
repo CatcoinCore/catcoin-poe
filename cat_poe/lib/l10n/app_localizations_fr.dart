@@ -1773,4 +1773,17 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get languageGroupIndian => 'Inde';
+
+  @override
+  String get quizTitle => 'Member quiz';
+
+  @override
+  String get quizDescription =>
+      'A quiz for registered Catcoin members. It opens in your browser.';
+
+  @override
+  String get quizBtnStart => 'Take the quiz';
+
+  @override
+  String get quizOpenFailed => 'Could not open the quiz. Please try again.';
 }

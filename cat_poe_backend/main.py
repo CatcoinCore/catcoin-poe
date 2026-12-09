@@ -1,5 +1,6 @@
 from fastapi import FastAPI, Request, Depends, HTTPException, status
 from fastapi.exceptions import RequestValidationError
+from fastapi.encoders import jsonable_encoder
 from fastapi.responses import HTMLResponse, RedirectResponse, PlainTextResponse, JSONResponse
 import logging
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,6 +12,8 @@ from database import async_engine, Base
 from routers import auth as auth_router, mining, missions, wallets, admin, config_utility, callbacks, leaderboard, game
 from routers import referrals as referrals_router, referral_bonus_admin as referral_bonus_admin_router
 from routers import diagnostics as diagnostics_router
+from routers import quiz as quiz_router
+from fastapi.middleware.cors import CORSMiddleware
 from datetime import datetime
 import asyncio
 import auth
@@ -44,12 +47,29 @@ app = FastAPI(
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
     """Log validation errors to the console and return detailed error info"""
     logging.error(f"Validation error for {request.url}: {exc.errors()}")
-    content: dict = {"detail": exc.errors()}
+    # jsonable_encoder: custom validators put the raised exception object in
+    # the error context, which json.dumps cannot serialize.
+    content: dict = {"detail": jsonable_encoder(exc.errors())}
     if settings.ENVIRONMENT == "development":
         content["body"] = str(exc.body) if hasattr(exc, "body") else None
     return JSONResponse(
         status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
         content=content,
+    )
+
+# The quiz app runs in the browser on its own origin and calls /v1/quiz/*.
+# Only the origins listed in QUIZ_CORS_ORIGINS are allowed; none by default.
+_quiz_cors_origins = [
+    o.strip().rstrip("/") for o in settings.QUIZ_CORS_ORIGINS.split(",") if o.strip()
+]
+if _quiz_cors_origins:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=_quiz_cors_origins,
+        allow_methods=["GET", "POST"],
+        allow_headers=["Authorization", "Content-Type"],
+        allow_credentials=False,
+        max_age=600,
     )
 
 # Ensure static directory exists
@@ -108,6 +128,7 @@ app.include_router(game.router)
 app.include_router(referrals_router.router)
 app.include_router(referral_bonus_admin_router.router)
 app.include_router(diagnostics_router.router)
+app.include_router(quiz_router.router)
 
 def generate_manifest():
     static_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "game", "runner")

@@ -3276,6 +3276,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'India'**
   String get languageGroupIndian;
+
+  /// No description provided for @quizTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Member quiz'**
+  String get quizTitle;
+
+  /// No description provided for @quizDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'A quiz for registered Catcoin members. It opens in your browser.'**
+  String get quizDescription;
+
+  /// No description provided for @quizBtnStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Take the quiz'**
+  String get quizBtnStart;
+
+  /// No description provided for @quizOpenFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open the quiz. Please try again.'**
+  String get quizOpenFailed;
 }
 
 class _AppLocalizationsDelegate

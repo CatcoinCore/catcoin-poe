@@ -597,3 +597,73 @@ class SpecialBonusCode(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
 
     user = relationship("User")
+
+
+# --- Members-only quiz (external quiz app; see routers/quiz.py) ---
+
+class QuizQuestion(Base):
+    """Multiple-choice question with exactly one correct option."""
+    __tablename__ = "quiz_questions"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    text = Column(String, nullable=False)
+    options = Column(JSONB, nullable=False)  # list[str], 2-6 entries
+    correct_index = Column(Integer, nullable=False)  # index into options
+    weight = Column(Float, nullable=False, default=1.0)  # points for a fast correct answer
+    is_active = Column(Boolean, nullable=False, default=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class QuizTicket(Base):
+    """One-time ticket the mobile app hands to the quiz app. Only the hash is stored."""
+    __tablename__ = "quiz_tickets"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    token_hash = Column(String(64), unique=True, nullable=False)
+    expires_at = Column(DateTime, nullable=False)
+    used_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class QuizAttempt(Base):
+    """A member's single quiz attempt. Timing and scoring are server-side."""
+    __tablename__ = "quiz_attempts"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    # One attempt per member.
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, unique=True)
+    session_token_hash = Column(String(64), unique=True, nullable=False)
+    total_questions = Column(Integer, nullable=False)
+    # Position of the question currently on the clock, if any.
+    open_position = Column(Integer, nullable=True)
+    score = Column(Float, nullable=False, default=0.0)
+    max_score = Column(Float, nullable=False, default=0.0)
+    started_at = Column(DateTime, default=datetime.utcnow)
+    # Set when the first question is served; everything still open is closed after it.
+    deadline_at = Column(DateTime, nullable=True)
+    finished_at = Column(DateTime, nullable=True)
+
+
+class QuizAttemptQuestion(Base):
+    """One of the questions drawn for an attempt, with its timing and score."""
+    __tablename__ = "quiz_attempt_questions"
+    __table_args__ = (
+        UniqueConstraint("attempt_id", "position", name="uq_quiz_attempt_question_position"),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    attempt_id = Column(UUID(as_uuid=True), ForeignKey("quiz_attempts.id", ondelete="CASCADE"), nullable=False, index=True)
+    question_id = Column(UUID(as_uuid=True), ForeignKey("quiz_questions.id"), nullable=False)
+    position = Column(Integer, nullable=False)  # 0-based order within the attempt
+    option_order = Column(JSONB, nullable=False)  # shuffled indices into QuizQuestion.options
+    weight = Column(Float, nullable=False)  # snapshot of the question weight
+    served_at = Column(DateTime, nullable=True)  # start of the visit in progress, if open
+    answered_at = Column(DateTime, nullable=True)  # last answer, skip or timeout
+    time_ms = Column(Integer, nullable=False, default=0)  # total across all visits
+    selected_index = Column(Integer, nullable=True)  # index into QuizQuestion.options
+    # PENDING (not seen yet) | CORRECT | WRONG | SKIPPED | TIMED_OUT.
+    # SKIPPED and TIMED_OUT can be reopened until the attempt is submitted.
+    status = Column(String(16), nullable=False, default="PENDING")
+    score = Column(Float, nullable=False, default=0.0)

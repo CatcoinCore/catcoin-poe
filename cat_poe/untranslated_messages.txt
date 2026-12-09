@@ -75,7 +75,11 @@
     "profileShowcaseEmpty",
     "profileShowcaseMax",
     "profileShowcaseSave",
-    "awardDetailClose"
+    "awardDetailClose",
+    "quizTitle",
+    "quizDescription",
+    "quizBtnStart",
+    "quizOpenFailed"
   ],
 
   "es": [
@@ -154,7 +158,11 @@
     "profileShowcaseEmpty",
     "profileShowcaseMax",
     "profileShowcaseSave",
-    "awardDetailClose"
+    "awardDetailClose",
+    "quizTitle",
+    "quizDescription",
+    "quizBtnStart",
+    "quizOpenFailed"
   ],
 
   "fr": [
@@ -233,7 +241,11 @@
     "profileShowcaseEmpty",
     "profileShowcaseMax",
     "profileShowcaseSave",
-    "awardDetailClose"
+    "awardDetailClose",
+    "quizTitle",
+    "quizDescription",
+    "quizBtnStart",
+    "quizOpenFailed"
   ],
 
   "gu": [
@@ -312,7 +324,11 @@
     "profileShowcaseEmpty",
     "profileShowcaseMax",
     "profileShowcaseSave",
-    "awardDetailClose"
+    "awardDetailClose",
+    "quizTitle",
+    "quizDescription",
+    "quizBtnStart",
+    "quizOpenFailed"
   ],
 
   "hi": [
@@ -391,7 +407,11 @@
     "profileShowcaseEmpty",
     "profileShowcaseMax",
     "profileShowcaseSave",
-    "awardDetailClose"
+    "awardDetailClose",
+    "quizTitle",
+    "quizDescription",
+    "quizBtnStart",
+    "quizOpenFailed"
   ],
 
   "id": [
@@ -470,7 +490,11 @@
     "profileShowcaseEmpty",
     "profileShowcaseMax",
     "profileShowcaseSave",
-    "awardDetailClose"
+    "awardDetailClose",
+    "quizTitle",
+    "quizDescription",
+    "quizBtnStart",
+    "quizOpenFailed"
   ],
 
   "ja": [
@@ -549,7 +573,11 @@
     "profileShowcaseEmpty",
     "profileShowcaseMax",
     "profileShowcaseSave",
-    "awardDetailClose"
+    "awardDetailClose",
+    "quizTitle",
+    "quizDescription",
+    "quizBtnStart",
+    "quizOpenFailed"
   ],
 
   "ko": [
@@ -628,7 +656,11 @@
     "profileShowcaseEmpty",
     "profileShowcaseMax",
     "profileShowcaseSave",
-    "awardDetailClose"
+    "awardDetailClose",
+    "quizTitle",
+    "quizDescription",
+    "quizBtnStart",
+    "quizOpenFailed"
   ],
 
   "ms": [
@@ -707,7 +739,11 @@
     "profileShowcaseEmpty",
     "profileShowcaseMax",
     "profileShowcaseSave",
-    "awardDetailClose"
+    "awardDetailClose",
+    "quizTitle",
+    "quizDescription",
+    "quizBtnStart",
+    "quizOpenFailed"
   ],
 
   "or": [
@@ -786,7 +822,11 @@
     "profileShowcaseEmpty",
     "profileShowcaseMax",
     "profileShowcaseSave",
-    "awardDetailClose"
+    "awardDetailClose",
+    "quizTitle",
+    "quizDescription",
+    "quizBtnStart",
+    "quizOpenFailed"
   ],
 
   "ru": [
@@ -865,7 +905,11 @@
     "profileShowcaseEmpty",
     "profileShowcaseMax",
     "profileShowcaseSave",
-    "awardDetailClose"
+    "awardDetailClose",
+    "quizTitle",
+    "quizDescription",
+    "quizBtnStart",
+    "quizOpenFailed"
   ],
 
   "ta": [
@@ -944,7 +988,11 @@
     "profileShowcaseEmpty",
     "profileShowcaseMax",
     "profileShowcaseSave",
-    "awardDetailClose"
+    "awardDetailClose",
+    "quizTitle",
+    "quizDescription",
+    "quizBtnStart",
+    "quizOpenFailed"
   ],
 
   "te": [
@@ -1023,7 +1071,11 @@
     "profileShowcaseEmpty",
     "profileShowcaseMax",
     "profileShowcaseSave",
-    "awardDetailClose"
+    "awardDetailClose",
+    "quizTitle",
+    "quizDescription",
+    "quizBtnStart",
+    "quizOpenFailed"
   ],
 
   "vi": [
@@ -1090,7 +1142,11 @@
     "profileShowcaseEmpty",
     "profileShowcaseMax",
     "profileShowcaseSave",
-    "awardDetailClose"
+    "awardDetailClose",
+    "quizTitle",
+    "quizDescription",
+    "quizBtnStart",
+    "quizOpenFailed"
   ],
 
   "zh": [
@@ -1169,6 +1225,10 @@
     "profileShowcaseEmpty",
     "profileShowcaseMax",
     "profileShowcaseSave",
-    "awardDetailClose"
+    "awardDetailClose",
+    "quizTitle",
+    "quizDescription",
+    "quizBtnStart",
+    "quizOpenFailed"
   ]
 }

@@ -67,6 +67,18 @@ class AppConfig {
     defaultValue: 'https://poe.catcoin.in',
   );
 
+  /// Landing URL of the external members-only quiz (e.g. `https://quiz.example.com/start`).
+  /// Empty (the default) hides the "Take the quiz" entry entirely.
+  static const String _quizUrlFromEnv = String.fromEnvironment(
+    'QUIZ_URL',
+    defaultValue: '',
+  );
+
+  static String get quizUrl => _quizUrlFromEnv.trim();
+
+  /// True when a quiz URL was passed via `--dart-define=QUIZ_URL=...`.
+  static bool get quizEnabled => quizUrl.isNotEmpty;
+
   // Google sample ad units (safe for debug; do not rely on them in store release).
   static const String admobTestAndroidRewarded =
       'ca-app-pub-3940256099942544/5224354917';

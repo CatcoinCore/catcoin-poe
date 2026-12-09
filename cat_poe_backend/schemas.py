@@ -1490,3 +1490,204 @@ class ReferralBonusRejectRequest(BaseModel):
 
 class ReferralBonusForceAwardRequest(BaseModel):
     note: str = Field(..., min_length=1)
+
+
+# --- Members-only quiz (routers/quiz.py) ---
+
+
+class QuizTicketResponse(BaseModel):
+    ticket: str
+    expires_in: int
+
+
+class QuizSessionRequest(BaseModel):
+    ticket: str = Field(..., min_length=16, max_length=128)
+
+
+class QuizSessionResponse(BaseModel):
+    session_token: str
+    total: int
+    # True when resuming a quiz whose clock has already started.
+    started: bool
+    time_limit_seconds: int
+    full_score_seconds: int
+
+
+class QuizQuestionOut(BaseModel):
+    position: int
+    total: int
+    text: str
+    options: List[str]
+    time_limit_ms: int
+    remaining_ms: int
+    time_used_ms: int = 0
+    revisit: bool = False
+
+
+class QuizQuestionResult(BaseModel):
+    position: int
+    status: str
+    time_ms: int
+    weight: float
+    score: float
+
+
+class QuizResultOut(BaseModel):
+    score: float
+    max_score: float
+    total: int
+    correct: int
+    wrong: int
+    skipped: int
+    timed_out: int
+    total_time_ms: int
+    questions: List[QuizQuestionResult]
+
+
+class QuizReviewItem(BaseModel):
+    position: int
+    status: str  # SKIPPED | TIMED_OUT
+    time_used_ms: int
+
+
+class QuizReviewOut(BaseModel):
+    total: int
+    answered: int
+    unanswered: List[QuizReviewItem]
+
+
+class QuizStateResponse(BaseModel):
+    phase: str  # question | review | finished
+    question: Optional[QuizQuestionOut] = None
+    review: Optional[QuizReviewOut] = None
+    result: Optional[QuizResultOut] = None
+
+
+class QuizOpenRequest(BaseModel):
+    position: int = Field(..., ge=0)
+
+
+class QuizAnswerRequest(BaseModel):
+    position: int = Field(..., ge=0)
+    # Index into the options as they were shown; null skips the question.
+    selected_option: Optional[int] = Field(None, ge=0)
+
+
+def _clean_quiz_options(options: List[str]) -> List[str]:
+    cleaned = [(o or "").strip() for o in options]
+    if not 2 <= len(cleaned) <= 6:
+        raise ValueError("A question needs between 2 and 6 options.")
+    if any(not o for o in cleaned):
+        raise ValueError("Options cannot be empty.")
+    if any(len(o) > 200 for o in cleaned):
+        raise ValueError("Options can be at most 200 characters.")
+    if len({o.casefold() for o in cleaned}) != len(cleaned):
+        raise ValueError("Options must be different from each other.")
+    return cleaned
+
+
+class QuizQuestionCreate(BaseModel):
+    text: str = Field(..., min_length=1, max_length=500)
+    options: List[str]
+    correct_index: int = Field(..., ge=0)
+    weight: float = Field(1.0, gt=0, le=10)
+    is_active: bool = True
+
+    @field_validator("text")
+    @classmethod
+    def _strip_text(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("Question text cannot be empty.")
+        return v
+
+    @field_validator("options")
+    @classmethod
+    def _check_options(cls, v: List[str]) -> List[str]:
+        return _clean_quiz_options(v)
+
+    @model_validator(mode="after")
+    def _check_correct_index(self):
+        if self.correct_index >= len(self.options):
+            raise ValueError("correct_index must point at one of the options.")
+        return self
+
+
+class QuizQuestionUpdate(BaseModel):
+    text: Optional[str] = Field(None, min_length=1, max_length=500)
+    options: Optional[List[str]] = None
+    correct_index: Optional[int] = Field(None, ge=0)
+    weight: Optional[float] = Field(None, gt=0, le=10)
+    is_active: Optional[bool] = None
+
+    @field_validator("text")
+    @classmethod
+    def _strip_text(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            raise ValueError("Question text cannot be empty.")
+        v = v.strip()
+        if not v:
+            raise ValueError("Question text cannot be empty.")
+        return v
+
+    @field_validator("options")
+    @classmethod
+    def _check_options(cls, v: Optional[List[str]]) -> Optional[List[str]]:
+        if v is None:
+            raise ValueError("Options cannot be empty.")
+        return _clean_quiz_options(v)
+
+    @field_validator("correct_index", "weight", "is_active")
+    @classmethod
+    def _not_null(cls, v):
+        if v is None:
+            raise ValueError("This field cannot be null.")
+        return v
+
+
+class QuizQuestionBulkCreate(BaseModel):
+    questions: List[QuizQuestionCreate] = Field(..., min_length=1, max_length=500)
+
+
+class QuizQuestionBulkResponse(BaseModel):
+    created: int
+
+
+class QuizQuestionAdminResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    text: str
+    options: List[str]
+    correct_index: int
+    weight: float
+    is_active: bool
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+
+
+class QuizQuestionListResponse(BaseModel):
+    total: int
+    active: int
+    # Active questions needed before the quiz opens.
+    required: int
+    items: List[QuizQuestionAdminResponse]
+
+
+class QuizAdminResultItem(BaseModel):
+    user_id: str
+    username: str
+    display_name: Optional[str] = None
+    score: float
+    max_score: float
+    correct: int
+    answered: int
+    total: int
+    total_time_ms: int
+    started_at: Optional[datetime] = None
+    finished_at: Optional[datetime] = None
+
+
+class QuizAdminResultsResponse(BaseModel):
+    total: int
+    items: List[QuizAdminResultItem]
