@@ -1,5 +1,122 @@
 [
   {
+    "version": "Version 1.12.2",
+    "translations": {
+      "ar": {
+        "date_label": "9 ديسمبر 2026",
+        "notes": [
+          "تسجيل دخول أكثر سلاسة مع رسائل أوضح عند ترك حقل فارغ أو انقطاع الاتصال.",
+          "إعادة محاولة تلقائية عند ضعف الشبكة."
+        ]
+      },
+      "en": {
+        "date_label": "December 9, 2026",
+        "notes": [
+          "Smoother sign-in with clearer messages when a field is empty or the connection drops.",
+          "Automatic retry on weak networks."
+        ]
+      },
+      "es": {
+        "date_label": "9 de diciembre de 2026",
+        "notes": [
+          "Inicio de sesión más fluido, con mensajes más claros si un campo está vacío o se pierde la conexión.",
+          "Reintento automático en redes débiles."
+        ]
+      },
+      "fr": {
+        "date_label": "9 décembre 2026",
+        "notes": [
+          "Connexion plus fluide, avec des messages plus clairs si un champ est vide ou si la connexion est perdue.",
+          "Nouvelle tentative automatique sur les réseaux faibles."
+        ]
+      },
+      "gu": {
+        "date_label": "9 ડિસેમ્બર, 2026",
+        "notes": [
+          "ફીલ્ડ ખાલી હોય કે કનેક્શન તૂટે ત્યારે સ્પષ્ટ સંદેશાઓ સાથે સરળ સાઇન-ઇન.",
+          "નબળા નેટવર્ક પર આપમેળે ફરી પ્રયાસ."
+        ]
+      },
+      "hi": {
+        "date_label": "9 दिसंबर 2026",
+        "notes": [
+          "फ़ील्ड खाली होने या कनेक्शन टूटने पर साफ़ संदेशों के साथ आसान साइन-इन।",
+          "कमज़ोर नेटवर्क पर अपने आप दोबारा प्रयास।"
+        ]
+      },
+      "id": {
+        "date_label": "9 Desember 2026",
+        "notes": [
+          "Masuk lebih lancar dengan pesan yang lebih jelas saat kolom kosong atau koneksi terputus.",
+          "Coba ulang otomatis pada jaringan lemah."
+        ]
+      },
+      "ja": {
+        "date_label": "2026年12月9日",
+        "notes": [
+          "入力欄が空のときや接続が切れたときに、わかりやすいメッセージを表示するようになりました。",
+          "通信が不安定なときは自動で再試行します。"
+        ]
+      },
+      "ko": {
+        "date_label": "2026년 12월 9일",
+        "notes": [
+          "입력란이 비어 있거나 연결이 끊겼을 때 더 명확한 메시지로 로그인이 한결 매끄러워졌습니다.",
+          "네트워크가 약할 때 자동으로 다시 시도합니다."
+        ]
+      },
+      "ms": {
+        "date_label": "9 Disember 2026",
+        "notes": [
+          "Log masuk lebih lancar dengan mesej yang lebih jelas apabila medan kosong atau sambungan terputus.",
+          "Cuba semula secara automatik pada rangkaian lemah."
+        ]
+      },
+      "or": {
+        "date_label": "ଡିସେମ୍ବର 9, 2026",
+        "notes": [
+          "ଫିଲ୍ଡ ଖାଲି ଥିଲେ କିମ୍ବା ସଂଯୋଗ ବିଚ୍ଛିନ୍ନ ହେଲେ ସ୍ପଷ୍ଟ ବାର୍ତ୍ତା ସହିତ ସହଜ ସାଇନ୍-ଇନ୍ |",
+          "ଦୁର୍ବଳ ନେଟୱାର୍କରେ ସ୍ୱୟଂଚାଳିତ ପୁନଃଚେଷ୍ଟା |"
+        ]
+      },
+      "ru": {
+        "date_label": "9 декабря 2026 г.",
+        "notes": [
+          "Более удобный вход: понятные сообщения, если поле пустое или соединение прервалось.",
+          "Автоматический повтор при слабой сети."
+        ]
+      },
+      "ta": {
+        "date_label": "டிசம்பர் 9, 2026",
+        "notes": [
+          "புலம் காலியாக இருந்தாலோ இணைப்பு துண்டிக்கப்பட்டாலோ தெளிவான செய்திகளுடன் எளிதான உள்நுழைவு.",
+          "பலவீனமான நெட்வொர்க்கில் தானாக மீண்டும் முயற்சி."
+        ]
+      },
+      "te": {
+        "date_label": "డిసెంబర్ 9, 2026",
+        "notes": [
+          "ఫీల్డ్ ఖాళీగా ఉన్నా లేదా కనెక్షన్ తెగిపోయినా స్పష్టమైన సందేశాలతో సులభమైన సైన్-ఇన్.",
+          "బలహీన నెట్‌వర్క్‌లో స్వయంచాలకంగా మళ్లీ ప్రయత్నం."
+        ]
+      },
+      "vi": {
+        "date_label": "Ngày 9 tháng 12 năm 2026",
+        "notes": [
+          "Đăng nhập mượt mà hơn với thông báo rõ ràng khi ô bị bỏ trống hoặc mất kết nối.",
+          "Tự động thử lại khi mạng yếu."
+        ]
+      },
+      "zh": {
+        "date_label": "2026年12月9日",
+        "notes": [
+          "登录更顺畅：字段为空或连接中断时显示更清晰的提示。",
+          "网络较弱时自动重试。"
+        ]
+      }
+    }
+  },
+  {
     "version": "Version 1.12.1",
     "translations": {
       "ar": {

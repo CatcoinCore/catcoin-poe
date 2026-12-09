@@ -1,0 +1,1 @@
+1.12.2: smoother sign-in with clearer messages and an automatic retry on weak connections; stability fixes.

@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.12.2] - 2026-12-09
+### Fixed
+- Login no longer shows raw server error text: empty fields are flagged as "Required" before anything is sent, and validation errors from the server are shown as readable messages on every screen.
+- Network failures (for example a dropped mobile connection) show a plain "Couldn't reach the server" message instead of technical exception text; login retries once automatically after a dropped connection.
+
 ## [1.12.1] - 2026-09-06
 ### Changed
 - Remove the `ip-api.com` country lookup: it was called over plain HTTP, which the release build blocks, so it could never succeed in a shipped app. The two remaining lookups are HTTPS.
