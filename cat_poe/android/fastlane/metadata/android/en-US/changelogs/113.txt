@@ -1,0 +1,1 @@
+1.12.3: rewarded videos now load reliably; smoother sign-in; stability fixes.

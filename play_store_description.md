@@ -37,8 +37,9 @@ Build your profile and monitor your engagement. Track your completed missions, r
 
 ---
 
-**What’s new in 1.12.2 (December 2026):**
-* **Smoother sign-in:** clearer messages when a field is empty or the connection drops, with an automatic retry on weak networks.
+**What’s new in 1.12.3 (December 2026):**
+* **More reliable rewards:** rewarded videos now load properly before mining boosts.
+* **Smoother sign-in:** clearer messages when a field is empty or the connection drops.
 * **Stability:** routine improvements and fixes.
 
 Update for the best experience. Thank you for supporting Catcoin PoE.

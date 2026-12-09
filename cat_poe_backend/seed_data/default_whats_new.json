@@ -1,5 +1,122 @@
 [
   {
+    "version": "Version 1.12.3",
+    "translations": {
+      "ar": {
+        "date_label": "9 ديسمبر 2026",
+        "notes": [
+          "تحميل أكثر موثوقية لفيديوهات المكافآت.",
+          "تحسينات الاستقرار."
+        ]
+      },
+      "en": {
+        "date_label": "December 9, 2026",
+        "notes": [
+          "Rewarded videos now load more reliably.",
+          "Stability improvements."
+        ]
+      },
+      "es": {
+        "date_label": "9 de diciembre de 2026",
+        "notes": [
+          "Los videos con recompensa ahora se cargan de forma más fiable.",
+          "Mejoras de estabilidad."
+        ]
+      },
+      "fr": {
+        "date_label": "9 décembre 2026",
+        "notes": [
+          "Les vidéos avec récompense se chargent désormais de façon plus fiable.",
+          "Améliorations de stabilité."
+        ]
+      },
+      "gu": {
+        "date_label": "9 ડિસેમ્બર, 2026",
+        "notes": [
+          "રિવોર્ડ વિડિઓઝ હવે વધુ ભરોસાપાત્ર રીતે લોડ થાય છે.",
+          "સ્થિરતા સુધારાઓ."
+        ]
+      },
+      "hi": {
+        "date_label": "9 दिसंबर 2026",
+        "notes": [
+          "रिवॉर्ड वीडियो अब ज़्यादा भरोसेमंद तरीके से लोड होते हैं।",
+          "स्थिरता में सुधार।"
+        ]
+      },
+      "id": {
+        "date_label": "9 Desember 2026",
+        "notes": [
+          "Video berhadiah kini dimuat dengan lebih andal.",
+          "Peningkatan stabilitas."
+        ]
+      },
+      "ja": {
+        "date_label": "2026年12月9日",
+        "notes": [
+          "リワード動画がより確実に読み込まれるようになりました。",
+          "安定性の改善。"
+        ]
+      },
+      "ko": {
+        "date_label": "2026년 12월 9일",
+        "notes": [
+          "보상형 동영상이 더 안정적으로 로드됩니다.",
+          "안정성 개선."
+        ]
+      },
+      "ms": {
+        "date_label": "9 Disember 2026",
+        "notes": [
+          "Video ganjaran kini dimuatkan dengan lebih stabil.",
+          "Penambahbaikan kestabilan."
+        ]
+      },
+      "or": {
+        "date_label": "ଡିସେମ୍ବର 9, 2026",
+        "notes": [
+          "ପୁରସ୍କାର ଭିଡିଓ ଏବେ ଅଧିକ ନିର୍ଭରଯୋଗ୍ୟ ଭାବେ ଲୋଡ୍ ହୁଏ |",
+          "ସ୍ଥିରତା ଉନ୍ନତି |"
+        ]
+      },
+      "ru": {
+        "date_label": "9 декабря 2026 г.",
+        "notes": [
+          "Видео с вознаграждением теперь загружаются надёжнее.",
+          "Улучшения стабильности."
+        ]
+      },
+      "ta": {
+        "date_label": "டிசம்பர் 9, 2026",
+        "notes": [
+          "வெகுமதி வீடியோக்கள் இப்போது நம்பகமாக ஏற்றப்படுகின்றன.",
+          "நிலைத்தன்மை மேம்பாடுகள்."
+        ]
+      },
+      "te": {
+        "date_label": "డిసెంబర్ 9, 2026",
+        "notes": [
+          "రివార్డ్ వీడియోలు ఇప్పుడు మరింత నమ్మకంగా లోడ్ అవుతాయి.",
+          "స్థిరత్వ మెరుగుదలలు."
+        ]
+      },
+      "vi": {
+        "date_label": "Ngày 9 tháng 12 năm 2026",
+        "notes": [
+          "Video có thưởng giờ tải ổn định hơn.",
+          "Cải thiện độ ổn định."
+        ]
+      },
+      "zh": {
+        "date_label": "2026年12月9日",
+        "notes": [
+          "激励视频现在加载更稳定。",
+          "稳定性改进。"
+        ]
+      }
+    }
+  },
+  {
     "version": "Version 1.12.2",
     "translations": {
       "ar": {

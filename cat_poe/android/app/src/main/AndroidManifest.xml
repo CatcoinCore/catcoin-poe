@@ -57,7 +57,7 @@
         <!-- AdMob application ID (public in client; restrict abuse in AdMob / Play Console) -->
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
-            android:value="ca-app-pub-3940256099942544~3347511713"/>
+            android:value="${admobAppId}"/> <!-- set in app/build.gradle.kts: real ID for release, Google sample for debug -->
 
         <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
         <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">

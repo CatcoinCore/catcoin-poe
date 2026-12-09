@@ -17,6 +17,18 @@ if (keystorePropertiesFile.exists()) {
 }
 
 
+// AdMob App ID.
+// Release builds must carry the real one, read from android/key.properties
+// (`admobAppId=ca-app-pub-XXXXXXXXXXXXXXXX~NNNNNNNNNN`; that file is gitignored, so
+// forks do not inherit this deployment's AdMob account) or from -PadmobAppId=...
+// Debug builds use Google's published sample ID so development never requests
+// live ads. Until 1.12.3 every release shipped the sample ID by mistake: the
+// real ad unit then mostly returned "no fill" and ads earned almost nothing.
+val sampleAdmobAppId = "ca-app-pub-3940256099942544~3347511713"
+val releaseAdmobAppId: String? =
+    (keystoreProperties["admobAppId"] ?: project.findProperty("admobAppId"))
+        ?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+
 android {
     namespace = "org.catcoin.cat_poe"
     // Android 16 (API 36): required to compile against 36 so we can target it.
@@ -42,8 +54,9 @@ android {
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
         targetSdk = 36
-        versionCode = 112
-        versionName = "1.12.2"
+        versionCode = 113
+        versionName = "1.12.3"
+        manifestPlaceholders["admobAppId"] = sampleAdmobAppId
     }
 
     signingConfigs {
@@ -69,6 +82,7 @@ android {
                         "Without it, Gradle would sign with the debug key and Play Console rejects the upload."
                 )
             }
+            manifestPlaceholders["admobAppId"] = releaseAdmobAppId ?: sampleAdmobAppId
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -86,4 +100,23 @@ flutter {
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     implementation("androidx.activity:activity-ktx:1.9.0")
+}
+
+// Refuse to produce a release build that would ship without the real AdMob App
+// ID. Checked when a release task runs (not at configuration), so debug builds
+// and forks without the property are unaffected.
+tasks.matching {
+    it.name.startsWith("bundleRelease") || it.name.startsWith("assembleRelease")
+}.configureEach {
+    doFirst {
+        val id = releaseAdmobAppId
+        if (id == null || id == sampleAdmobAppId || !Regex("""ca-app-pub-\d{16}~\d{10}""").matches(id)) {
+            throw GradleException(
+                "Release build needs the real AdMob App ID: add " +
+                    "admobAppId=ca-app-pub-XXXXXXXXXXXXXXXX~NNNNNNNNNN to android/key.properties " +
+                    "(AdMob console > Apps > App settings > App ID). Shipping Google's sample ID " +
+                    "makes real ad units return no fill."
+            )
+        }
+    }
 }

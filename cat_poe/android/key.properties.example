@@ -8,3 +8,9 @@ storePassword=your-store-password
 keyPassword=your-key-password
 keyAlias=upload
 storeFile=upload-keystore.jks
+
+# AdMob App ID for RELEASE builds (AdMob console > Apps > App settings > App ID).
+# The release build fails if this is missing or is Google's sample ID; debug builds
+# use the sample ID automatically. Must belong to the same AdMob account as the
+# ad unit IDs configured in the backend admin settings.
+admobAppId=ca-app-pub-XXXXXXXXXXXXXXXX~NNNNNNNNNN
