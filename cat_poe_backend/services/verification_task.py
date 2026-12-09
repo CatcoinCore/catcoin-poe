@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from database import AsyncSessionLocal
 import models
-from services.social_verification import SocialVerificationService
+from services.social_verification import SocialVerificationService, PermanentVerificationFailure
 from services.session_manager import EarningsManager
 from services.social_lock_service import (
     apply_social_verified_and_locked,
@@ -120,7 +120,17 @@ async def verify_mission_background(user_id: str, mission_id: str, verification_
                     return # Exit task
                 else:
                     logger.warning(f"Verification FAILED (Attempt {attempt}/{retries}) for User {user_id}")
-            
+
+            except PermanentVerificationFailure as e:
+                # The proof can never pass (e.g. a Telegram ID that does not
+                # exist): fail now instead of retrying for the whole schedule.
+                logger.warning(
+                    "Verification FAILED permanently for User %s, Mission %s: %s",
+                    user_id, mission_id, e,
+                )
+                await _handle_final_failure(db, user_id, mission_id)
+                return
+
             except Exception as e:
                 logger.error(f"Exception during verification attempt {attempt}: {e}")
                 # Continue loop to retry

@@ -1,4 +1,6 @@
 from typing import List
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
@@ -10,6 +12,7 @@ from uuid import UUID
 from datetime import datetime
 from sqlalchemy import desc, func, or_
 
+logger = logging.getLogger(__name__)
 router = APIRouter(
     tags=["mining"],
 )
@@ -195,8 +198,19 @@ async def extend_mining_session(
 ):
     """Extend active mining session"""
     user_id = current_user.id  # Capture before async operations
-    await verify_ad(user_id, db, 'time_boost')
-    session = await SessionManager.extend_session(user_id, request.hours, db)
+    try:
+        await verify_ad(user_id, db, 'time_boost')
+        session = await SessionManager.extend_session(user_id, request.hours, db)
+    except HTTPException as e:
+        # Business-rule rejections (cooldown, cap reached, inactive slot, no
+        # session, ad not verified) are expected, but log the reason: the
+        # access log only shows "400", which made them impossible to diagnose.
+        if e.status_code == 400:
+            logger.info(
+                "Time boost rejected: user=%s hours=%s reason=%s",
+                user_id, request.hours, e.detail,
+            )
+        raise
     return {
         "message": "Session extended successfully",
         "new_end_time": session.end_time,

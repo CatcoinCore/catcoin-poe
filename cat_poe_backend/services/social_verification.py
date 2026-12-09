@@ -7,6 +7,28 @@ from services.secret_crypto import decrypt_if_encrypted, SENSITIVE_ADMIN_CONFIG_
 
 logger = logging.getLogger(__name__)
 
+# Seconds before a call to a social platform API is abandoned. httpx's implicit
+# default (5s) is short for an overseas API, and its timeout exceptions have an
+# empty message, so failures logged as "...Exception: " with nothing after it.
+SOCIAL_API_TIMEOUT_SECONDS = 15.0
+
+# Telegram error descriptions meaning the submitted ID can never verify:
+# retrying them only makes the user wait for the whole backoff schedule.
+_TELEGRAM_PERMANENT_ERRORS = (
+    "PARTICIPANT_ID_INVALID",
+    "USER_ID_INVALID",
+    "user not found",
+)
+
+
+class PermanentVerificationFailure(Exception):
+    """The submitted proof can never pass, so retrying is pointless.
+
+    Raised instead of returning False when the input itself is unusable (e.g.
+    a Telegram ID that does not exist). The background task fails the mission
+    immediately rather than retrying for the whole backoff schedule.
+    """
+
 class SocialVerificationService:
     @staticmethod
     async def get_config_value(db: AsyncSession, key_env: str, key_db_attr: str) -> str:
@@ -127,7 +149,7 @@ class SocialVerificationService:
         
         if not user_identifier.isdigit():
              logger.warning(f"Telegram verification FAILED: Input '{user_identifier}' is not a numeric ID.")
-             return False 
+             raise PermanentVerificationFailure("Telegram ID must be numeric")
 
         url = f"https://api.telegram.org/bot{token}/getChatMember"
         params = {
@@ -139,7 +161,7 @@ class SocialVerificationService:
         safe_token = f"{token[:5]}...{token[-5:]}" if len(token) > 10 else "SHORT/INVALID"
         logger.info(f"[Telegram Debug] Verifying user {user_identifier} in chat {chat_id}. URL: .../bot{safe_token}/getChatMember")
 
-        async with httpx.AsyncClient() as client:
+        async with httpx.AsyncClient(timeout=SOCIAL_API_TIMEOUT_SECONDS) as client:
             try:
                 response = await client.get(url, params=params)
                 
@@ -158,10 +180,22 @@ class SocialVerificationService:
                         logger.error(f"Telegram API Error: {data}")
                         return False
                 else:
-                     logger.error(f"Telegram HTTP Error {response.status_code}: {response.text}")
+                     body = response.text or ""
+                     if response.status_code == 400 and any(
+                         marker.lower() in body.lower() for marker in _TELEGRAM_PERMANENT_ERRORS
+                     ):
+                         logger.warning(
+                             "Telegram verification FAILED permanently for ID %s: %s",
+                             user_identifier, body,
+                         )
+                         raise PermanentVerificationFailure("Telegram ID not found")
+                     logger.error(f"Telegram HTTP Error {response.status_code}: {body}")
                      return False
+            except PermanentVerificationFailure:
+                raise
             except Exception as e:
-                logger.error(f"Telegram Verification Exception: {e}")
+                # Log the type: timeouts and connection errors often have an empty str().
+                logger.error("Telegram Verification Exception: %s: %r", type(e).__name__, e)
                 return False
 
     @staticmethod

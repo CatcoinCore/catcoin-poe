@@ -1,19 +1,26 @@
-fastapi
-uvicorn
-sqlalchemy
-asyncpg
-psycopg2-binary
-pydantic
-pydantic-settings
-python-jose[cryptography]
-passlib[bcrypt]
+# Pinned to the versions running in production (pip freeze of the live
+# container, 2026-12-09). Unpinned dependencies let each rebuild pull the
+# newest releases: SQLAlchemy 2.1 stopped installing greenlet, so a fresh
+# build would have failed at startup. Upgrade deliberately, one at a time,
+# with the test suite.
+
+fastapi==0.141.1
+uvicorn==0.52.4
+sqlalchemy==2.0.52
+greenlet==3.5.5  # required by SQLAlchemy's asyncio layer; no longer bundled since SQLAlchemy 2.1
+asyncpg==0.31.0
+psycopg2-binary==2.9.12
+pydantic==2.13.5
+pydantic-settings==2.15.0
+python-jose[cryptography]==3.5.0
+passlib[bcrypt]==1.7.4
 bcrypt==4.0.1
-python-multipart
-alembic
-httpx
-email-validator
-requests
-requests-oauthlib
-python-dotenv
-pytest
-pytest-asyncio
+python-multipart==0.0.32
+alembic==1.19.2
+httpx==0.28.1
+email-validator==2.3.0
+requests==2.34.2
+requests-oauthlib==2.0.0
+python-dotenv==1.2.3
+pytest==9.1.1
+pytest-asyncio==1.4.0
