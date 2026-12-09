@@ -56,6 +56,45 @@ void main() {
       );
     });
 
+    test('422 missing-field list is readable, never raw JSON', () {
+      // Exactly the body behind the field-reported screenshot.
+      expect(
+        () => throwApiFailureForStatusAndBody(
+          422,
+          '{"detail":[{"type":"missing","loc":["body","username"],'
+              '"msg":"Field required","input":null},{"type":"missing",'
+              '"loc":["body","password"],"msg":"Field required","input":null}]}',
+        ),
+        throwsA(
+          isA<ApiHttpException>()
+              .having((e) => e.statusCode, 'status', 422)
+              .having((e) => e.message, 'message',
+                  'Please fill in all required fields.')
+              .having((e) => e.message, 'no JSON', isNot(contains('{'))),
+        ),
+      );
+    });
+
+    test('422 other validation errors use their msg text', () {
+      expect(
+        () => throwApiFailureForStatusAndBody(
+          422,
+          '{"detail":[{"type":"value_error","loc":["body","email"],'
+              '"msg":"value is not a valid email address"}]}',
+        ),
+        throwsA(isA<ApiHttpException>().having((e) => e.message, 'message',
+            'value is not a valid email address')),
+      );
+    });
+
+    test('object detail without a message never leaks JSON', () {
+      expect(
+        () => throwApiFailureForStatusAndBody(400, '{"detail":{"code":"X"}}'),
+        throwsA(isA<ApiHttpException>()
+            .having((e) => e.message, 'message', isNot(contains('{')))),
+      );
+    });
+
     test('invalid JSON uses generic message', () {
       expect(
         () => throwApiFailureForStatusAndBody(503, 'not json'),

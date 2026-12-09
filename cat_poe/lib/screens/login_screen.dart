@@ -17,6 +17,8 @@ class _LoginScreenState extends State<LoginScreen> {
   final _usernameController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
+  // Set on the first Login tap, so empty fields are flagged only after the user tries.
+  bool _submitted = false;
 
   @override
   Widget build(BuildContext context) {
@@ -35,13 +37,22 @@ class _LoginScreenState extends State<LoginScreen> {
               decoration: InputDecoration(
                 labelText: l.loginEmailOrUsername,
                 hintText: l.loginEmailHint,
+                errorText: _submitted && _usernameController.text.trim().isEmpty
+                    ? l.commonRequired
+                    : null,
               ),
+              onChanged: (_) {
+                if (_submitted) setState(() {});
+              },
             ),
             const SizedBox(height: 3),
             TextField(
               controller: _passwordController,
               decoration: InputDecoration(
                 labelText: l.loginPassword,
+                errorText: _submitted && _passwordController.text.isEmpty
+                    ? l.commonRequired
+                    : null,
                 suffixIcon: IconButton(
                   icon: Icon(
                     _obscurePassword ? Icons.visibility : Icons.visibility_off,
@@ -54,6 +65,9 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
               ),
               obscureText: _obscurePassword,
+              onChanged: (_) {
+                if (_submitted) setState(() {});
+              },
             ),
             const SizedBox(height: 20),
             if (authProvider.error != null)
@@ -64,10 +78,16 @@ class _LoginScreenState extends State<LoginScreen> {
                 ? const CircularProgressIndicator()
                 : ElevatedButton(
                     onPressed: () async {
-                      await authProvider.login(
-                        _usernameController.text,
-                        _passwordController.text,
-                      );
+                      // Never send an empty form: the server rejects it with a
+                      // validation error, which used to surface as raw JSON.
+                      final username = _usernameController.text.trim();
+                      final password = _passwordController.text;
+                      if (username.isEmpty || password.isEmpty) {
+                        authProvider.clearError();
+                        setState(() => _submitted = true);
+                        return;
+                      }
+                      await authProvider.login(username, password);
 
                       if (!context.mounted) return;
 

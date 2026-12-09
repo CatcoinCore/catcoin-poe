@@ -7,6 +7,7 @@ import '../services/diagnostic_service.dart';
 import '../services/logger_service.dart';
 import '../services/pending_referral_storage.dart';
 import '../services/profile_service.dart';
+import '../utils/user_facing_error.dart';
 import '../models/auth_api_responses.dart';
 import '../models/user.dart';
 import 'dart:convert';
@@ -40,11 +41,23 @@ class AuthProvider with ChangeNotifier {
     notifyListeners();
 
     try {
-      final response = await _apiService.postForm('/auth/login', body: {
+      final form = {
         'username': username,
         'password': password,
         'grant_type': 'password',
-      });
+      };
+      dynamic response;
+      try {
+        response = await _apiService.postForm('/auth/login', body: form);
+      } catch (e) {
+        // A connection that drops before any reply (common on weak mobile
+        // data: "Connection closed before full header was received") gets one
+        // automatic retry. Safe for login: a lost attempt has no side effects.
+        if (!isTransientNetworkError(e)) rethrow;
+        LoggerService.info('Login: transient network error, retrying once');
+        await Future.delayed(const Duration(milliseconds: 800));
+        response = await _apiService.postForm('/auth/login', body: form);
+      }
 
       final tokens = AuthTokenPayload.fromJson(
         Map<String, dynamic>.from(response as Map),
@@ -55,7 +68,7 @@ class AuthProvider with ChangeNotifier {
       // Invite links are for new signups; do not keep a stale code after logging in.
       await PendingReferralStorage.clear();
     } catch (e) {
-      _error = e.toString();
+      _error = userFacingError(e);
       LoggerService.error('Login failed', e);
     } finally {
       _isLoading = false;
@@ -84,7 +97,7 @@ class AuthProvider with ChangeNotifier {
       // PUT /auth/users/me/age-signal (not yet wired). See
       // docs/play_age_signals_integration.md.
     } catch (e) {
-      _error = e.toString();
+      _error = userFacingError(e);
       LoggerService.error('Signup failed', e);
       rethrow;
     } finally {
@@ -135,7 +148,7 @@ class AuthProvider with ChangeNotifier {
       await _apiService.post('/auth/forgot-password', body: {'email': email});
       LoggerService.info('Forgot password requested');
     } catch (e) {
-      _error = e.toString();
+      _error = userFacingError(e);
       LoggerService.error('Forgot password failed', e);
       rethrow;
     } finally {
@@ -160,7 +173,7 @@ class AuthProvider with ChangeNotifier {
       notifyListeners();
       LoggerService.info('Password reset successfully');
     } catch (e) {
-      _error = e.toString();
+      _error = userFacingError(e);
       LoggerService.error('Reset password failed', e);
       rethrow;
     } finally {
@@ -177,7 +190,7 @@ class AuthProvider with ChangeNotifier {
       await _apiService.changePassword(oldPassword, newPassword);
       LoggerService.info('Password changed successfully');
     } catch (e) {
-      _error = e.toString();
+      _error = userFacingError(e);
       LoggerService.error('Change password failed', e);
       rethrow;
     } finally {
@@ -415,7 +428,7 @@ class AuthProvider with ChangeNotifier {
     } on SocialIdChangeRequiresConfirmationException {
       rethrow;
     } catch (e) {
-      _error = e.toString();
+      _error = userFacingError(e);
       LoggerService.error('Failed to update profile', e);
       rethrow;
     } finally {
@@ -438,7 +451,7 @@ class AuthProvider with ChangeNotifier {
       await fetchUserProfile();
       LoggerService.info('Social ID reset successfully: ${response['message']}');
     } catch (e) {
-      _error = e.toString();
+      _error = userFacingError(e);
       LoggerService.error('Failed to reset social ID', e);
       rethrow;
     } finally {
@@ -460,7 +473,7 @@ class AuthProvider with ChangeNotifier {
       _user = User.fromJson(response);
       LoggerService.info('Referred by code updated successfully');
     } catch (e) {
-      _error = e.toString();
+      _error = userFacingError(e);
       LoggerService.error('Failed to update referred by code', e);
       rethrow;
     } finally {
@@ -504,7 +517,7 @@ class AuthProvider with ChangeNotifier {
       _sessionResumeBlocked = false;
       LoggerService.info('Account deleted successfully');
     } catch (e) {
-      _error = e.toString();
+      _error = userFacingError(e);
       LoggerService.error('Failed to delete account', e);
       rethrow;
     } finally {
@@ -531,7 +544,7 @@ class AuthProvider with ChangeNotifier {
       _user = User.fromJson(response);
       LoggerService.info('Showcase badges updated');
     } catch (e) {
-      _error = e.toString();
+      _error = userFacingError(e);
       LoggerService.error('Failed to update showcase badges', e);
       rethrow;
     } finally {

@@ -45,6 +45,37 @@ class SocialIdChangeRequiresConfirmationException implements Exception {
 }
 
 /// Maps a non-success HTTP status and body to the same exceptions as [ApiService].
+/// Turns a FastAPI error `detail` into text that is safe to show a user.
+///
+/// `detail` is usually a string, but request-validation failures (HTTP 422)
+/// return a list of field errors such as
+/// `[{"type":"missing","loc":["body","username"],"msg":"Field required"}]`,
+/// and some endpoints return an object. Those used to be `jsonEncode`d and
+/// shown verbatim on screen; never surface raw JSON to the user.
+String readableApiDetail(Object? detail, int statusCode) {
+  if (detail is String && detail.trim().isNotEmpty) return detail;
+  if (detail is List && detail.isNotEmpty) {
+    final items = detail.whereType<Map>().toList();
+    if (items.isNotEmpty && items.every((e) => e['type'] == 'missing')) {
+      return 'Please fill in all required fields.';
+    }
+    final msgs = items
+        .map((e) => e['msg'])
+        .whereType<String>()
+        .where((m) => m.trim().isNotEmpty)
+        .toSet()
+        .toList();
+    if (msgs.isNotEmpty) return msgs.join('\n');
+  }
+  if (detail is Map) {
+    for (final key in const ['user_message', 'message', 'msg']) {
+      final v = detail[key];
+      if (v is String && v.trim().isNotEmpty) return v;
+    }
+  }
+  return 'Request failed with status: $statusCode';
+}
+
 Never throwApiFailureForStatusAndBody(int statusCode, String rawBody) {
   String errorMessage = 'Request failed with status: $statusCode';
   try {
@@ -71,9 +102,7 @@ Never throwApiFailureForStatusAndBody(int statusCode, String rawBody) {
         }
       }
       if (body is Map && body.containsKey('detail')) {
-        final detail = body['detail'];
-        errorMessage =
-            detail is String ? detail : jsonEncode(detail);
+        errorMessage = readableApiDetail(body['detail'], statusCode);
       }
     }
   } on SocialIdChangeRequiresConfirmationException {
