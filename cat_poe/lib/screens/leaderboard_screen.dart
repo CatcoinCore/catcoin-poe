@@ -157,6 +157,12 @@ class _LeaderboardScreenState extends State<LeaderboardScreen>
 
   // ── Podium colors / icons for top 3
   static const _podiumColors = [Color(0xFFFFD700), Color(0xFFB0BEC5), Color(0xFFCD7F32)];
+  // Text colours per medal, chosen to contrast with the medal-tinted card:
+  // light shades on the dark theme, deep shades on the light theme. The old
+  // single blueGrey.shade700 for silver/bronze scores was dark-on-dark and
+  // almost invisible in dark mode.
+  static const _podiumTextDark = [Color(0xFFFFE082), Color(0xFFECEFF1), Color(0xFFFFCC80)];
+  static const _podiumTextLight = [Color(0xFF8D5A00), Color(0xFF37474F), Color(0xFF6D3F1A)];
   static const _podiumIcons = ['🥇', '🥈', '🥉'];
 
   Widget _buildTop3Card(BuildContext context, LeaderboardEntry miner, bool isSelf, {String? scoreLabel}) {
@@ -165,20 +171,24 @@ class _LeaderboardScreenState extends State<LeaderboardScreen>
     final medalColor = _podiumColors[miner.rank - 1];
     final medal = _podiumIcons[miner.rank - 1];
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accent = (isDark ? _podiumTextDark : _podiumTextLight)[miner.rank - 1];
+    final nameColor = isDark ? Colors.white : Colors.black87;
 
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [
-            medalColor.withValues(alpha: isSelf ? 0.35 : 0.2),
-            medalColor.withValues(alpha: isSelf ? 0.1 : 0.05),
+            // A lighter tint keeps text readable; the "You" badge and the
+            // thicker border mark the user's own row instead of a heavy fill.
+            medalColor.withValues(alpha: isSelf ? 0.24 : 0.16),
+            medalColor.withValues(alpha: isSelf ? 0.08 : 0.04),
           ],
           begin: Alignment.centerLeft,
           end: Alignment.centerRight,
         ),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: medalColor.withValues(alpha: 0.7), width: 1.5),
+        border: Border.all(color: medalColor.withValues(alpha: 0.8), width: isSelf ? 2 : 1.5),
         boxShadow: [
           BoxShadow(color: medalColor.withValues(alpha: 0.2), blurRadius: 8, offset: const Offset(0, 3)),
         ],
@@ -190,11 +200,11 @@ class _LeaderboardScreenState extends State<LeaderboardScreen>
           children: [
             CircleAvatar(
               radius: 22,
-              backgroundColor: medalColor.withValues(alpha: 0.3),
+              backgroundColor: medalColor.withValues(alpha: isDark ? 0.28 : 0.35),
               child: Text(
                 '#${miner.rank}',
                 style: TextStyle(
-                  color: miner.rank == 1 ? Colors.amber.shade800 : (isDark ? Colors.white : Colors.black87),
+                  color: accent,
                   fontWeight: FontWeight.bold,
                   fontSize: 14,
                 ),
@@ -213,7 +223,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen>
                 style: TextStyle(
                   fontWeight: FontWeight.bold,
                   fontSize: 16,
-                  color: isSelf ? Colors.orange.shade800 : (isDark ? Colors.white : Colors.black87),
+                  color: nameColor,
                 ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -223,17 +233,17 @@ class _LeaderboardScreenState extends State<LeaderboardScreen>
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 decoration: BoxDecoration(
-                  color: Colors.orange.withValues(alpha: 0.15),
+                  color: Colors.orange.shade700,
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: Text(l.leaderboardYou, style: const TextStyle(color: Colors.orange, fontSize: 11, fontWeight: FontWeight.bold)),
+                child: Text(l.leaderboardYou, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
               ),
           ],
         ),
         trailing: Text(
           '${_formatScore(miner.balance)} ${scoreLabel ?? l.dashboardCatoshi}',
           style: TextStyle(
-            color: medalColor == const Color(0xFFFFD700) ? Colors.amber.shade700 : Colors.blueGrey.shade700,
+            color: accent,
             fontWeight: FontWeight.bold,
             fontSize: 15,
           ),
@@ -359,7 +369,9 @@ class _LeaderboardScreenState extends State<LeaderboardScreen>
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 14,
-                            color: Colors.amber.shade800,
+                            color: Theme.of(context).brightness == Brightness.dark
+                                ? Colors.amber.shade300
+                                : Colors.amber.shade900,
                             letterSpacing: 0.5,
                           ),
                         ),
@@ -382,7 +394,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen>
                     padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 2),
                     child: Row(
                       children: [
-                        Expanded(child: Divider(color: Colors.grey.shade300, thickness: 1)),
+                        Expanded(child: Divider(color: Theme.of(context).brightness == Brightness.dark ? Colors.grey.shade800 : Colors.grey.shade300, thickness: 1)),
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 10),
                           child: Text(
@@ -390,7 +402,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen>
                             style: TextStyle(color: Colors.grey.shade500, fontSize: 12, fontWeight: FontWeight.w600, letterSpacing: 0.5),
                           ),
                         ),
-                        Expanded(child: Divider(color: Colors.grey.shade300, thickness: 1)),
+                        Expanded(child: Divider(color: Theme.of(context).brightness == Brightness.dark ? Colors.grey.shade800 : Colors.grey.shade300, thickness: 1)),
                       ],
                     ),
                   ),
