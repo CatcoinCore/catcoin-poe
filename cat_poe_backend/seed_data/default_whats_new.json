@@ -1,5 +1,122 @@
 [
   {
+    "version": "Version 1.12.4",
+    "translations": {
+      "en": {
+        "date_label": "December 15, 2026",
+        "notes": [
+          "The leaderboard top 3 is easier to read, especially in dark mode.",
+          "Stability improvements."
+        ]
+      },
+      "hi": {
+        "date_label": "15 दिसंबर 2026",
+        "notes": [
+          "लीडरबोर्ड के शीर्ष 3 अब पढ़ने में आसान हैं, खासकर डार्क मोड में।",
+          "स्थिरता में सुधार।"
+        ]
+      },
+      "ar": {
+        "date_label": "15 ديسمبر 2026",
+        "notes": [
+          "أصبح المراكز الثلاثة الأولى في لوحة المتصدرين أسهل في القراءة، خاصة في الوضع الداكن.",
+          "تحسينات في الاستقرار."
+        ]
+      },
+      "es": {
+        "date_label": "15 de diciembre de 2026",
+        "notes": [
+          "El top 3 de la clasificación ahora se lee mejor, sobre todo en modo oscuro.",
+          "Mejoras de estabilidad."
+        ]
+      },
+      "fr": {
+        "date_label": "15 décembre 2026",
+        "notes": [
+          "Le top 3 du classement est plus lisible, surtout en mode sombre.",
+          "Améliorations de la stabilité."
+        ]
+      },
+      "gu": {
+        "date_label": "15 ડિસેમ્બર 2026",
+        "notes": [
+          "લીડરબોર્ડના ટોચના 3 હવે વાંચવામાં સરળ છે, ખાસ કરીને ડાર્ક મોડમાં.",
+          "સ્થિરતામાં સુધારા."
+        ]
+      },
+      "id": {
+        "date_label": "15 Desember 2026",
+        "notes": [
+          "3 teratas papan peringkat kini lebih mudah dibaca, terutama dalam mode gelap.",
+          "Peningkatan stabilitas."
+        ]
+      },
+      "ja": {
+        "date_label": "2026年12月15日",
+        "notes": [
+          "リーダーボードの上位3名が、特にダークモードで見やすくなりました。",
+          "安定性の向上。"
+        ]
+      },
+      "ko": {
+        "date_label": "2026년 12월 15일",
+        "notes": [
+          "리더보드 상위 3명이 특히 다크 모드에서 더 잘 보입니다.",
+          "안정성 개선."
+        ]
+      },
+      "ms": {
+        "date_label": "15 Disember 2026",
+        "notes": [
+          "3 teratas papan pendahulu kini lebih mudah dibaca, terutamanya dalam mod gelap.",
+          "Penambahbaikan kestabilan."
+        ]
+      },
+      "or": {
+        "date_label": "15 ଡିସେମ୍ବର 2026",
+        "notes": [
+          "ଲିଡରବୋର୍ଡର ଶୀର୍ଷ 3 ଏବେ ପଢ଼ିବାକୁ ସହଜ, ବିଶେଷକରି ଡାର୍କ ମୋଡରେ।",
+          "ସ୍ଥିରତାରେ ଉନ୍ନତି।"
+        ]
+      },
+      "ru": {
+        "date_label": "15 декабря 2026 г.",
+        "notes": [
+          "Топ-3 таблицы лидеров стало легче читать, особенно в тёмной теме.",
+          "Улучшена стабильность."
+        ]
+      },
+      "ta": {
+        "date_label": "15 டிசம்பர் 2026",
+        "notes": [
+          "லீடர்போர்டின் முதல் 3 இடங்கள் இப்போது, குறிப்பாக டார்க் மோடில், எளிதாகப் படிக்கலாம்.",
+          "நிலைத்தன்மை மேம்பாடுகள்."
+        ]
+      },
+      "te": {
+        "date_label": "15 డిసెంబర్ 2026",
+        "notes": [
+          "లీడర్‌బోర్డ్‌లోని టాప్ 3 ఇప్పుడు, ముఖ్యంగా డార్క్ మోడ్‌లో, సులభంగా చదవవచ్చు.",
+          "స్థిరత్వ మెరుగుదలలు."
+        ]
+      },
+      "vi": {
+        "date_label": "15 tháng 12, 2026",
+        "notes": [
+          "Top 3 bảng xếp hạng giờ dễ đọc hơn, đặc biệt ở chế độ tối.",
+          "Cải thiện độ ổn định."
+        ]
+      },
+      "zh": {
+        "date_label": "2026年12月15日",
+        "notes": [
+          "排行榜前三名更加清晰易读，尤其是在深色模式下。",
+          "稳定性改进。"
+        ]
+      }
+    }
+  },
+  {
     "version": "Version 1.12.3",
     "translations": {
       "ar": {

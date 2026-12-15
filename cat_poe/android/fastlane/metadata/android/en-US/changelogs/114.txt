@@ -1,0 +1,1 @@
+1.12.4: easier-to-read leaderboard top 3 (dark mode); reliable rewarded videos; smoother sign-in.

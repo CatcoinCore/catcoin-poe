@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.12.4] - 2026-12-15
+### Changed
+- Leaderboard: the top-3 podium cards are easier to read, especially in dark mode. Scores and rank badges use per-medal colours with strong contrast (silver/bronze scores were dark grey on a dark card), names are plain white/black, and your own row is marked by a solid "You" badge and a thicker border.
+
 ## [1.12.3] - 2026-12-09
 ### Fixed
 - Android release builds now carry the real AdMob App ID. Every earlier release shipped Google's sample App ID, so the configured ad unit mostly returned "no fill": rewarded ads rarely showed and rewards were granted without one. The ID is read from `android/key.properties` (`admobAppId`), and a release build now fails if it is missing or is the sample ID; debug builds keep the sample ID.

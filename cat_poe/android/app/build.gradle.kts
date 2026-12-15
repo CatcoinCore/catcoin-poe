@@ -54,8 +54,8 @@ android {
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
         targetSdk = 36
-        versionCode = 113
-        versionName = "1.12.3"
+        versionCode = 114
+        versionName = "1.12.4"
         manifestPlaceholders["admobAppId"] = sampleAdmobAppId
     }
 
