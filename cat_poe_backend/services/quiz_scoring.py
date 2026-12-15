@@ -1,4 +1,4 @@
-"""Time-weighted scoring for the quiz.
+"""Time-weighted scoring for the members-only quiz.
 
 A correct answer earns the question's weight multiplied by a time factor:
 full marks up to ``full_score_seconds``, then a straight line down to

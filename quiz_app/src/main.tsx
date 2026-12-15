@@ -11,8 +11,6 @@ window.addEventListener('hashchange', () => {
   }
 });
 
-document.title = (import.meta.env.VITE_QUIZ_TITLE ?? '').trim() || 'Quiz';
-
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
