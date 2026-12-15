@@ -3,9 +3,7 @@ import 'package:provider/provider.dart';
 import '../providers/mission_provider.dart';
 // import '../providers/auth_provider.dart'; // Removed unused import
 import 'social_missions_screen.dart';
-import '../config/app_config.dart';
 import '../widgets/mission_card.dart';
-import '../widgets/quiz_card.dart';
 import '../widgets/admin_gear.dart';
 import 'package:cat_poe/l10n/app_localizations.dart';
 
@@ -117,7 +115,6 @@ class _RewardsScreenState extends State<RewardsScreen> {
                     ],
                   ),
                   const SizedBox(height: 24),
-                  if (AppConfig.quizEnabled) const QuizCard(),
                   Text(
                     l.rewardsAllMissions,
                     style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),

@@ -1378,13 +1378,5 @@
   "languageGroupInternational": "International",
   "@languageGroupInternational": {},
   "languageGroupIndian": "India",
-  "@languageGroupIndian": {},
-  "quizTitle": "Member quiz",
-  "@quizTitle": {},
-  "quizDescription": "A quiz for registered Catcoin members. It opens in your browser.",
-  "@quizDescription": {},
-  "quizBtnStart": "Take the quiz",
-  "@quizBtnStart": {},
-  "quizOpenFailed": "Could not open the quiz. Please try again.",
-  "@quizOpenFailed": {}
+  "@languageGroupIndian": {}
 }
