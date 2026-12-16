@@ -6,7 +6,7 @@
 
 fastapi==0.141.1
 uvicorn==0.52.4
-sqlalchemy==2.0.52
+sqlalchemy==2.1.10
 greenlet==3.5.5  # required by SQLAlchemy's asyncio layer; no longer bundled since SQLAlchemy 2.1
 asyncpg==0.31.0
 psycopg2-binary==2.9.12
