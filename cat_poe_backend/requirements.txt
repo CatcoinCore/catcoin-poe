@@ -4,7 +4,7 @@
 # build would have failed at startup. Upgrade deliberately, one at a time,
 # with the test suite.
 
-fastapi==0.141.1
+fastapi==0.168.0
 uvicorn==0.52.4
 sqlalchemy==2.0.52
 greenlet==3.5.5  # required by SQLAlchemy's asyncio layer; no longer bundled since SQLAlchemy 2.1
